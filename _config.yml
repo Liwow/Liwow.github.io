@@ -1,21 +1,21 @@
 locale                   : "en-US"
-title                    : "WowPage"
+title                    : "Jiajun Li"
 title_separator          : "-"
-name                     : "Your Name"
-description              : &description "A clean academic homepage template."
-url                      : ""
+name                     : "Jiajun Li"
+description              : &description "Research in machine learning and optimization."
+url                      : "https://liwow.github.io"
 baseurl                  : ""
-repository               : ""
+repository               : "Liwow/Liwow.github.io"
 
 author:
-  avatar           : "1.png"
-  name             : "Your Name"
+  avatar           : "https://avatars.githubusercontent.com/u/88264290?v=4"
+  name             : "Jiajun Li"
   pronouns         :
-  bio              : "Student and researcher."
-  location         : "City, Country"
-  employer         : "Institution or Company"
+  bio              : "Machine learning for optimization."
+  location         :
+  employer         :
   uri              :
-  email            : "name@example.com"
+  email            :
 
   arxiv            :
   googlescholar    :
@@ -28,7 +28,7 @@ author:
   bitbucket        :
   codepen          :
   dribbble         :
-  github           :
+  github           : "Liwow"
   kaggle           :
   stackoverflow    :
 
@@ -94,7 +94,7 @@ og_image                 :
 social:
   type                   :
   name                   :
-  links                  : []
+  links                  : ["https://github.com/Liwow"]
 
 analytics:
   provider               : false
