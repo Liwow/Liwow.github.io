@@ -107,6 +107,8 @@ include:
   - files
 
 exclude:
+  - blog/composing-reasoning-supervision/part-ii.html
+  - blog/composing-reasoning-supervision/part-ii-zh.html
   - "*.sublime-project"
   - "*.sublime-workspace"
   - .asset-cache

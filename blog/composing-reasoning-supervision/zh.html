@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="author" content="Jiajun Li, Yang Liu"><meta name="description" content="一项关于推理 SFT 选答的实证研究：固定每道题，根据通向已验证答案的思维链选择一份完整教师回答。"><title>推理监督数据的合版研究，上篇：每道题选一条推理轨迹 — Jiajun Li、Yang Liu</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml"><link rel="alternate" hreflang="en" href="index.html"><link rel="stylesheet" href="assets/paper.css?v=5f48c4ad"><link rel="stylesheet" href="assets/paper-plots.css?v=a011d2c7"><script defer src="assets/film-music.js?v=42124f73"></script><script defer src="assets/paper-plots.js?v=eda457a2"></script><script defer src="assets/trace-film.js?v=0cdfab5b"></script><script defer src="assets/paper-reader.js?v=6740c15b"></script></head>
+<body id="top"><a class="skip" href="#sec-1">跳至正文</a>
+<nav class="contents" aria-label="Table of contents"><p>目录</p><ol><li><a href="#sec-1"><span class="snum">1.</span><span class="slabel">引言</span></a></li><li><a href="#sec-2"><span class="snum">2.</span><span class="slabel">固定题目，混合不同教师的回答</span></a></li><li><a href="#sec-3"><span class="snum">3.</span><span class="slabel">逐题评分能选出更好的训练集吗？</span></a></li><li><a href="#sec-4"><span class="snum">4.</span><span class="slabel">在可靠推导的基础上补充探索</span></a></li><li><a href="#sec-5"><span class="snum">5.</span><span class="slabel">逐题评分如何改变推理模式的跨题覆盖？</span></a></li><li><a href="#sec-6"><span class="snum">6.</span><span class="slabel">推理模式多样性能否指导同题选答？</span></a></li><li><a href="#sec-7"><span class="snum">7.</span><span class="slabel">迁移到 STEM，固定教师后如何选答？</span></a></li><li><a href="#sec-8"><span class="snum">8.</span><span class="slabel">讨论</span></a></li><li><a href="#appendix"><span class="snum"></span><span class="slabel">实验数据</span></a></li><li><a href="#references"><span class="snum"></span><span class="slabel">参考文献</span></a></li></ol></nav>
+<main class="paper"><details class="compact-nav"><summary>目录</summary><ol><li><a href="#sec-1">引言</a></li><li><a href="#sec-2">固定题目，混合不同教师的回答</a></li><li><a href="#sec-3">逐题评分能选出更好的训练集吗？</a></li><li><a href="#sec-4">在可靠推导的基础上补充探索</a></li><li><a href="#sec-5">逐题评分如何改变推理模式的跨题覆盖？</a></li><li><a href="#sec-6">推理模式多样性能否指导同题选答？</a></li><li><a href="#sec-7">迁移到 STEM，固定教师后如何选答？</a></li><li><a href="#sec-8">讨论</a></li><li><a href="#appendix">实验数据</a></li><li><a href="#references">参考文献</a></li></ol></details>
+<header class="titleblock"><h1>推理监督数据的合版研究<span>上篇：每道题选一条推理轨迹</span></h1><div class="author" rel="author">Jiajun Li, Yang Liu</div><div class="affiliation">SouthEast University · Meituan</div><p class="pubdate"><a href="/#selected-work" target="_blank" rel="noopener">← 返回个人主页</a> · <time datetime="2026-12">2026 年 12 月</time> · <a href="index.html" lang="en" hreflang="en" target="_blank" rel="noopener">English</a></p></header>
+<figure class="trace-film" aria-label="推理轨迹选答实验动画">
+    <div class="film-stage">
+        <div class="film-heading">
+            <h2>学生应该学习哪份证明？</h2>
+            <p class="film-scope">求方程 <span class="film-equation"><i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0</span> 的正根，其中整数 <span class="film-equation"><i>n</i> &gt; 1。</span></p>
+        </div>
+        <div class="film-art">
+            <img class="film-poster" src="assets/figures/en/trace-film-poster.png?v=ef879a6e" width="1516" height="630" alt="V4Pro 直接利用单调性，OSS 先检验并修正多根猜想，最后都得到唯一正根。">
+            <canvas aria-hidden="true"></canvas>
+            <canvas class="film-transition" aria-hidden="true"></canvas>
+        </div>
+        <p class="film-caption">两位教师都证明了 <i>x</i> = 1 是唯一正根。训练时每道题保留一份完整回答。</p>
+    </div>
+    <div class="film-console" hidden>
+        <span class="film-status" role="status"></span>
+        <div class="film-transport">
+            <button class="film-play" type="button" aria-label="播放动画"><svg width="14" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2 L14 8 L4 14Z"/></svg></button>
+            <div class="film-track">
+                <input type="range" min="0" max="6250" step="1" value="0" aria-label="动画进度" aria-valuetext="0 秒，两份证明">
+                <div class="film-chapters" role="group" aria-label="跳转章节">
+                    <button type="button" data-chapter="0" title="对照两份证明" aria-pressed="true">两解</button>
+                    <button type="button" data-chapter="1" title="同题选答" aria-pressed="false">选答</button>
+                    <button type="button" data-chapter="2" title="改变教师配比" aria-pressed="false">混配</button>
+                    <button type="button" data-chapter="3" title="逐题评分" aria-pressed="false">Rubric</button>
+                    <button type="button" data-chapter="4" title="补充可靠探索" aria-pressed="false">替换</button>
+                    <button type="button" data-chapter="5" title="衡量模式覆盖" aria-pressed="false">SSR</button>
+                    <button type="button" data-chapter="6" title="评测学生" aria-pressed="false">评测</button>
+                    <button type="button" data-chapter="7" title="固定教师" aria-pressed="false">迁移</button>
+                </div>
+                <select class="film-chapter-select" aria-label="跳转章节">
+                    <option value="0">两份证明</option>
+                    <option value="1">同题选答</option>
+                    <option value="2">教师混配</option>
+                    <option value="3">Rubric 评分</option>
+                    <option value="4">同题替换</option>
+                    <option value="5">模式覆盖</option>
+                    <option value="6">学生评测</option>
+                    <option value="7">固定教师</option>
+                </select>
+            </div>
+            <div class="film-meta"><span class="film-time" aria-hidden="true">0:00 / 0:50</span>
+                <button type="button" class="film-speed" title="切换播放速度">1.25×</button><a class="film-movie" href="assets/figures/en/reasoning-traces.mp4?v=1007d035" target="_blank" rel="noopener" aria-label="打开 50 秒英文动画">MP4 ↗</a>
+            </div>
+        </div>
+        <div class="film-explore">
+            <fieldset data-options="teacher">
+                <legend>对照推理</legend>
+                <label><input type="radio" name="film-teacher" value="both" checked><span>两者</span></label>
+                <label><input type="radio" name="film-teacher" value="v4"><span>V4Pro</span></label>
+                <label><input type="radio" name="film-teacher" value="oss"><span>OSS</span></label>
+            </fieldset>
+            <fieldset data-options="pick" hidden>
+                <legend>选择回答</legend>
+                <label><input type="radio" name="film-pick" value="both" checked><span>对照两份</span></label>
+                <label><input type="radio" name="film-pick" value="v4"><span>选 V4Pro</span></label>
+                <label><input type="radio" name="film-pick" value="oss"><span>选 OSS</span></label>
+            </fieldset>
+            <fieldset data-options="mix" hidden>
+                <legend>OSS 占比</legend>
+                <label><input type="radio" name="film-mix" value="0"><span>0%</span></label>
+                <label><input type="radio" name="film-mix" value="20" checked><span>20%</span></label>
+                <label><input type="radio" name="film-mix" value="50"><span>50%</span></label>
+                <label><input type="radio" name="film-mix" value="80"><span>80%</span></label>
+                <label><input type="radio" name="film-mix" value="100"><span>100%</span></label>
+            </fieldset>
+            <fieldset data-options="metric" hidden>
+                <legend>比较指标</legend>
+                <label><input type="radio" name="film-metric" value="errorFree" checked><span>步骤标注零错</span></label>
+                <label><input type="radio" name="film-metric" value="method"><span>方法匹配</span></label>
+            </fieldset>
+            <fieldset data-options="replacement" hidden>
+                <legend>比较选集</legend>
+                <label><input type="radio" name="film-replacement" value="hypothesis" checked><span>假设步骤</span></label>
+                <label><input type="radio" name="film-replacement" value="errorFree"><span>步骤标注零错</span></label>
+            </fieldset>
+            <fieldset data-options="threshold" hidden>
+                <legend>每种模式最少覆盖题数</legend>
+                <label><input type="radio" name="film-threshold" value="5"><span>5</span></label>
+                <label><input type="radio" name="film-threshold" value="20" checked><span>20</span></label>
+                <label><input type="radio" name="film-threshold" value="50"><span>50</span></label>
+            </fieldset>
+            <fieldset data-options="benchmark" hidden>
+                <legend>评测</legend>
+                <label><input type="radio" name="film-benchmark" value="HMMT" checked><span>HMMT</span></label>
+                <label><input type="radio" name="film-benchmark" value="GPQA"><span>GPQA</span></label>
+                <label><input type="radio" name="film-benchmark" value="IMO"><span>IMO</span></label>
+            </fieldset>
+            <a class="film-source" href="#sub-2-2">对照两份证明</a>
+        </div>
+    </div>
+    <p class="film-static"><a href="assets/figures/en/reasoning-traces.mp4?v=1007d035" target="_blank" rel="noopener">播放 50 秒英文动画</a></p>
+    <p class="film-static">同题两份证明都正确，选择完整回答决定了学生会看到哪些推理步骤。补入可靠的探索后，数学选集的假设步骤占比从 4.85% 提高到 6.08%。另一组实验检验回答内部的模式多样性对学生表现的影响。 <a href="#app-training">查看配对结果。</a></p>
+</figure>
+<article aria-label="Part I: Selecting One Reasoning Trace per Query"><h2 id="sec-1">1. 引言</h2>
+<p>同一道题，两份推理轨迹都得到了正确答案。用哪一份训练学生？我们固定 420,273 道训练题，每题保留一份完整回答做监督微调（SFT）。全部选用 V4Pro 或 OSS 的回答，学生在数学竞赛评测 HMMT 上的成绩分别为 65.44% 和 64.97%。随机挑出约五分之一的题，把 V4Pro 的回答换成 OSS 的回答，成绩达到 <strong>69.41%</strong>。题目和回答总数都相同，第二位教师补充了什么？ <a class="appendix-cite" href="#app-mix">附录 A</a></p>
+<p>已有研究从推理轨迹和学生两个角度选答。Li 等人<a class="year" href="#ref-li">（2026）</a>发现，在固定的数学题上，筛除频繁另起分支的 DeepSeek-R1-0528 轨迹后，学生的数学推理成绩提高。Yang 等人<a class="year" href="#ref-yang">（2026）</a>用学生对教师文本给出的 token 概率和排名衡量适配程度，Hu 等人<a class="year" href="#ref-hu">（2026）</a>则按预计学习成本选择同题回答。</p>
+<p><strong>逐题选出评分最高的回答，学生就能学得更好吗？</strong> 我们用评分标准（Rubric）逐题比较教师的推导，再回看学生答错时的推理。学生提出一个看似合理的答案后，怎样发现其中的疏漏？这个问题引导我们在同题回答中寻找检验和修正猜想的过程。接下来，我们考察同一种推理动作能覆盖多少道题，以及单份回答内部的模式多样性能否帮助选答。最后，固定每道题的教师，比较同一教师写出的不同解答。</p>
+
+<h2 id="sec-2">2. 固定题目，混合不同教师的回答</h2>
+<h3 id="sub-2-1">2.1 教师配比如何影响学生表现？</h3>
+<p>主实验用 A3B 学生。训练题中，数学题占 90.97%（382,333 道），STEM 题占 9.03%（37,940 道）。V4Pro、OSS 和 R1 都为这批题提供了最终答案通过验证的回答。我们在 V4Pro 和 OSS 之间随机选答，改变 OSS 所占的题目比例。 <a class="appendix-cite" href="#app-mix">附录 A</a></p>
+<figure id="fig-1"><div data-paper-plot="mix"></div><img src="assets/figures/en/figure-1.png" alt="IMO, HMMT, and GPQA scores as the share of OSS training answers increases from zero to 100 percent." width="2112" height="698" decoding="async"><figcaption><strong>图 1。</strong> 每题保留一份回答。OSS 占 20%、50% 或 80% 时，学生的 HMMT 成绩均在 69.41%–69.89% 之间。两端为单教师训练。</figcaption></figure>
+<p>三种混配的 HMMT 成绩相差不到半个百分点。以 8∶2 混配与纯 V4Pro 为例，两个学生对 33 道题各答 32 次。混配学生在 51.5%（17 道）的题上答对次数更多，在 18.2%（6 道）上更少，其余持平。逐题平均成功率高出 <strong>3.98 个百分点</strong>（95% 配对区间 1.04 至 7.39）。同一对照在 GPQA 上相差 −0.51 个百分点。每种方案训练一次，区间按评测题配对重采样。 <a class="appendix-cite" href="#app-mix">附录 A</a></p>
+
+<details><summary>训练时混合回答，还是测试时选择学生？</summary>
+<p>比较一个混配学生和两个各学一位教师的学生。测试时，可以按 8∶2 的概率随机选一个学生，也可以参考两个学生此前在同一道题上的成绩来选。</p>
+<p>每题取各组共有的 31 次作答，随机分为 15 次和 16 次。用一半的成绩选学生，在另一半上计分，再交换两半。</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 1. 混合训练与推理时路由的 HMMT 成绩</caption><thead><tr><th scope="col">Where mixing happens</th><th scope="col">Information available at inference</th><th scope="col">HMMT success</th></tr></thead><tbody>
+<tr><td>Randomly choose one pure student at inference, 80:20</td><td>Teacher proportions</td><td>65.45%</td></tr>
+<tr><td>Mix training answers 80:20, then use one student</td><td>The test question</td><td><strong>69.31%</strong></td></tr>
+<tr><td>Choose one pure student for each question</td><td>Both students’ scores on the other half of that question’s repeats</td><td>69.34%</td></tr>
+</tbody></table></div>
+<p>混配学生比随机路由高 3.85 个百分点，与参考同题成绩的路由相差 −0.03 个百分点。混配学生作答时只需看到题目。 <a class="appendix-cite" href="#app-mix">附录 A</a></p>
+</details>
+<details><summary>混配怎样改变验证损失和学生作答？</summary>
+<p>与纯 V4Pro 相比，8∶2 混配学生在四份共同验证集中的三份上终点损失更低。两组都有作答标注的 179 道 GPQA 题上，混配学生每份回答平均少 1.13 个无依据的跳步，两组答对的题数相同。详见附录中的图 11 和表 8。 <a class="appendix-cite" href="#app-loss">附录 E</a></p>
+</details>
+
+<h3 id="sub-2-2">2.2 同一种证明方法，两条推理路径</h3>
+<p>配比相近的训练集可以包含很不一样的推理过程。考虑方程 <i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0，其中整数 <i>n</i> &gt; 1。两位教师都用单调性证明 <i>x</i> = 1 是唯一正根，<strong>方法匹配分同为 0.90</strong>。V4Pro 直接分析单调性。OSS 先猜测可能存在多个正根，用数值例子检验后才放弃这个猜想。</p>
+<figure id="fig-2"><div data-paper-plot="paths"></div><img src="assets/figures/en/figure-2.png" alt="Four stages of the V4Pro and OSS solutions to the same positive-root problem." width="2112" height="620" decoding="async"><figcaption><strong>图 2。</strong> V4Pro 的证明有 33 个标注步骤，OSS 的有 145 个。两条路径在单调性证明处汇合。 <a class="appendix-cite" href="#app-quality">附录 B</a></figcaption></figure>
+<p>代入一个数，既可以探索猜想，也可以验证已有的候选根。借鉴 Kong 等人<a class="year" href="#ref-kong">（2026）</a>对推理操作和信息传递的区分，我们在每一步记录所用的技能（Skill）、推理状态（State）和推理路线（Route），合称 <strong>SSR</strong>。 <a class="appendix-cite" href="#app-coverage">附录 C</a></p>
+<details><summary>把 1 代回方程，这一步如何标注？</summary>
+<p>例如，一个步骤将 <i>x</i> = 1 代回原方程并算出 1 − <i>n</i> + <i>n</i> − 1 = 0，确认候选值是方程的根。</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 2. 求根步骤的 SSR 标注示例</caption><thead><tr><th scope="col">Dimension</th><th scope="col">What it records</th><th scope="col">Root example</th></tr></thead><tbody>
+<tr><td>Skill</td><td>What operation is performed?</td><td>Substitution verifies the candidate.</td></tr>
+<tr><td>State</td><td>What has been established before and after the step?</td><td>The response starts with an unverified candidate and confirms that it is a root. Uniqueness remains open.</td></tr>
+<tr><td>Route</td><td>Which earlier information does the step use, and how does it continue the reasoning?</td><td>It combines the candidate with the original equation and proceeds along the current branch.</td></tr>
+</tbody></table></div>
+</details>
+
+<h3 id="sub-2-3">2.3 题目与教师各能解释多少状态熵差异？</h3>
+<p>OSS 在这道题上花了更多步骤检验猜想。换一道题，差异还一样吗？我们按每步结束时的信息状态标注步骤，例如假设、待确认、已确立或冲突。用<strong>状态熵</strong>概括一份回答中这些标签的分布。标签越集中，熵越低。</p>
+
+<details><summary>八个步骤怎样得到 0 或 1 比特？</summary>
+
+<p>设一份回答有八个已标注步骤。若八步都是同一状态，随机抽一步就能确定它的标签，熵为 0 比特。若四步是假设、四步是已确立，两种标签各占一半，熵为 1 比特。调换步骤顺序，两种比例不变。 记各类步骤的占比为 <i>p</i><sub>s</sub>，则 <math aria-label="H equals minus the sum of p sub s times log base two of p sub s over positive p sub s"><mi>H</mi><mo>=</mo><mo>−</mo><munder><mo>∑</mo><mrow><mi>s</mi><mo>:</mo><msub><mi>p</mi><mi>s</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></munder><msub><mi>p</mi><mi>s</mi></msub><msub><mi>log</mi><mn>2</mn></msub><msub><mi>p</mi><mi>s</mi></msub></math>。</p>
+
+</details>
+<figure id="fig-3"><div data-paper-plot="entropy"></div><img src="assets/figures/en/figure-3.png" alt="Eight-step examples of epistemic-state entropy and a decomposition across question, teacher, and residual." width="2112" height="631" decoding="async"><figcaption><strong>图 3。</strong> 示意例子各含八步。分解使用 265,562 道数学题，每题各取一份 V4Pro 和 OSS 回答。两位教师的平均熵分别为 0.441 和 0.628 比特。 <a class="appendix-cite" href="#app-coverage">附录 C</a></figcaption></figure>
+<p>在 265,562 道两位教师都有完整标注的数学题上，题目间的均值差异占状态熵总变异的 <strong>79.17%</strong>，两位教师的均值差异占 <strong>3.05%</strong>，其余 17.78% 为交互与残差。对这个指标，题目比教师身份更能解释回答间的差异。接下来，我们直接比较每道题的两份回答。</p>
+
+<h2 id="sec-3">3. 逐题评分能选出更好的训练集吗？</h2>
+<h3 id="sub-3-1">3.1 回答质量提高后，学生表现如何？</h3>
+<p>Just 等人<a class="year" href="#ref-just">（2026）</a>发现，按局部步骤评分和按整份回答的似然筛选，会选出不同的样本。我们用 Rubric 逐题评估方法是否贴题、是否命中关键洞察、推导有无跳步，保留得分最高的完整回答。</p>
+<p>与随机 8∶2 混配相比，逐题评分将约 38.2 万道数学题的平均方法匹配分从 0.9431 提至 0.9501。步骤标注零错的回答占比从 <strong>75.98% 升至 80.81%</strong>（图 4）。</p>
+<figure id="fig-4"><img src="assets/figures/en/figure-4.png" alt="Per-question quality selection improves response-label metrics, with paired intervals for held-out student scores." width="2112" height="684" decoding="async"><figcaption><strong>图 4。</strong> 左图比较两份数学选集的回答质量。右图给出学生成绩差（逐题评分减去随机混配）及按题配对重采样的 95% 区间。</figcaption></figure>
+<p>从相同检查点起训，逐题评分与随机混配的学生在 HMMT 上分别得到 67.99% 和 69.41%，在 GPQA 上分别得到 71.21% 和 72.73%。教师回答的评分提高了，学生在两项评测上的成绩却没有随之提高。要理解这处差异，我们回到学生自己的推理过程。 <a class="appendix-cite" href="#app-quality">附录 B</a></p>
+
+<h3 id="sub-3-2">3.2 学生答错时，怎样检查自己的答案？</h3>
+<p>用逐题评分选集训练的学生在 33 道 HMMT 题上各作答 32 次，共答对 718 次、答错 338 次。错误作答的长度中位数是正确作答的 <strong>2.99 倍</strong>。在错误作答中，55.33%（187 次）在推理前半段就出现了“答案是”之类的表述，正确作答中这一比例为 25.63%（184 次）。</p>
+<p>更长的推理里，学生是否更频繁地检查答案？我们在整段推理中统计 <i>check</i>、<i>verify</i> 等检查相关词的出现次数。错误作答中这些词出现得更多，但分布在更长的推理里。按每千字符计，正确作答的检查词密度中位数为 0.738，错误作答为 0.445（图 5）。</p>
+<figure class="paired-panels" id="fig-5">
+  <img data-panel="a" src="assets/figures/en/hmmt-checks-a.png" alt="错误作答的长度中位数是正确作答的 2.99 倍。检查词出现次数的中位数分别为 81 和 49。" width="1055" height="739" decoding="async">
+  <img data-panel="b" src="assets/figures/en/hmmt-checks-b.png" alt="同题比较时，21 道题的正确作答检查词密度更高，另 5 道方向相反。" width="1055" height="739" decoding="async">
+  <figcaption><strong>图 5。</strong> 同一个学生在 HMMT 上的 1,056 次作答。（a）前三项为中位数，末项为推理前半段出现答案标记的比例。（b）每个点代表一道题，纵轴为检查词密度中位数之差（答对减答错）。</figcaption>
+</figure>
+<p>同一道题上也有这个差别吗？有 26 道题，学生既答对过也答错过。其中 <strong>80.77%（21 道）</strong>在答对时的检查词密度中位数更高。可同一句“再检查一下”，既可能指复算一遍，也可能指回头检验最初的假设。两者对推理的影响有何不同？ <a class="appendix-cite" href="#app-quality">附录 B</a></p>
+<details id="counting-case"><summary>同一道计数题，为什么一次停在 126，另一次改成了 252？</summary>
+<p>同一个学生的两次作答都曾算出 126。题目给出 10<sup>9</sup> 的所有正因数。每对互补因数 <i>d</i> 和 10<sup>9</sup>/<i>d</i> 中恰选一个，且选入一个数就要选入它的所有正因数。共有多少种选法？</p>
+<p>把因数 2<sup><i>i</i></sup>5<sup><i>j</i></sup> 放在 10 × 10 方格的第 <i>i</i> 行、第 <i>j</i> 列，行列从 0 编号。每行都从左边开始选，选中的格数从上到下不增加。第一行与最后一行配对，第二行与倒数第二行配对，依此类推。每对合计选 10 格。前五行各至少选 5 格，也决定了后五行的选法。</p>
+<div class="counting-example"><img src="assets/figures/en/counting-boundary.svg" width="158" height="140" alt="合法的选格方式。十行选中的格数分别为 10、8、7、6、5、5、4、3、2、0。"><p>一次作答把前五行的长度限制在 5 到 9。从这五种长度中可重复地选取五个，按非递增顺序排列，得到 <strong>C(9, 5) = 126</strong>。另一次回头检查取值范围，发现第一行可以全选，对应的最后一行就全空。行长可以取 5 到 10，共六种，计数变为 <strong>C(10, 5) = 252</strong>。</p></div>
+<p>重新计算组合数会得到同一个结果。重新检验“每行至多选九格”这个假设，才找到了漏掉的情形。</p>
+</details>
+<p>如果学生漏掉了一种可能，复算已有结果很难发现它。在第 2 节的求根题中，一位教师先提出“可能还有一个正根”，再用题目条件排除它。由此我们猜想，<strong>让学生看到教师如何检验和修正猜想，可能有助于它发现自己推理中的疏漏。</strong></p>
+<p>与随机混配相比，逐题评分选出的数学回答中，假设步骤的平均占比从 5.49% 降至 4.85%，回溯步骤从 0.61% 降至 0.50%。能否在保持推导可靠的前提下，让更多题目展示这类探索？</p>
+
+<h2 id="sec-4">4. 在可靠推导的基础上补充探索</h2>
+<h3 id="sub-4-1">4.1 固定零错条件，能在多少道题上补充探索？</h3>
+<p>全部训练题中，99.92%（419,947 道）具有三位教师的步骤标注。在这批题上，V4Pro 的步骤标注零错率高于 OSS（80.01% 对 62.96%），OSS 的假设步骤平均占比更高（6.90% 对 5.36%）。因此，我们以 V4Pro 的回答为基础，在同题的 OSS 回答中寻找可靠的探索过程。</p>
+<p>评测中的检查词让我们注意到学生如何检验猜想。选答时，我们用教师回答中提出假设和回溯的步骤来识别探索（图 6）。先要求 OSS 回答没有标注错误，优先选择至少包含两个假设步骤的回答，其次选择至少包含一个回溯步骤的回答。同一层内按两份回答的综合分差 Δ<i>S</i> = <i>S</i><sub>OSS</sub> − <i>S</i><sub>V4Pro</sub> 从高到低排序。每次替换都保留整份回答。</p>
+<figure id="fig-6"><img src="assets/figures/en/figure-5.png" alt="Rules for same-question substitution and annotated process changes in the mathematics selection." width="2112" height="700" decoding="async"><figcaption><strong>图 6。</strong> 同题替换规则及两份数学选集的步骤统计。右图比较两组选答均有标注的 382,025 道题。</figcaption></figure>
+<p>与逐题评分相比，补充探索后，假设步骤的平均占比从 4.85% 升至 6.08%，回溯步骤从 0.50% 升至 0.61%。这些步骤分布在多少道题上？在三种选法都有标注的 382,025 道数学题中，选中回答同时满足零错和探索条件的比例，随机混配为 17.67%，逐题评分为 18.32%，补充探索后为 31.89%（图 7）。</p>
+<p>逐题评分和补充探索在其中 79.67%（304,358 道）的题上都选到了步骤标注零错的回答。在这批题中，达到探索门槛的比例从 <strong>22.47%（68,379 道）升至 37.66%（114,625 道）</strong>。在相同的零错条件下，展示这类探索的题目净增 46,246 道。 <a class="appendix-cite" href="#app-quality">附录 B</a></p>
+<figure class="paired-panels" id="fig-7">
+  <img data-panel="a" src="assets/figures/en/exploration-a.png" alt="同时满足零错和探索条件的回答占比依次为 17.67%、18.32% 和 31.89%。" width="1055" height="739" decoding="async">
+  <img data-panel="b" src="assets/figures/en/exploration-b.png" alt="两种选法均零错时，达到探索条件的题从 68,379 道增至 114,625 道。" width="1055" height="739" decoding="async">
+  <figcaption><strong>图 7。</strong> （a）同时满足零错和探索条件的回答占比。（b）两种选法均零错的题中，47,287 道新达到探索门槛，1,041 道不再达标。</figcaption>
+</figure>
+<h3 id="sub-4-2">4.2 固定教师配比，优先补充探索能否改善学生表现？</h3>
+<p>第 3 节的逐题评分会改变教师配比。为了单独考察选哪些题，我们另设一组对照，直接按同题综合分差 Δ<i>S</i> 排序。表 3 前两组都在 20.00%（76,466／382,333 道）的数学题上选用 OSS，所选题目的重合率为 <strong>46.27%（35,379 道）</strong>。</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 3. 学生成绩汇总。前两行固定数学题的教师配比，后两行固定数学回答、重选 STEM 回答。</caption><thead><tr><th scope="col">Response selection</th><th scope="col">IMO</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead><tbody>
+<tr><td>Math · Score gap only (20% OSS)</td><td>68.00%</td><td>69.41%</td><td>72.22%</td></tr>
+<tr><td>Math · Reliable exploration (20% OSS)</td><td>66.00%</td><td>71.03%</td><td>72.22%</td></tr>
+<tr><td>Same math responses + exploration in STEM</td><td>67.75%</td><td>71.03%</td><td>74.75%</td></tr>
+</tbody></table></div>
+<p>从相同检查点起训，与按分差选答相比，优先补充探索的学生在 HMMT 上从 69.41% 提高到 <strong>71.03%（+1.62 个百分点）</strong>。GPQA 同为 72.22%，IMO 从 68.00% 变为 66.00%。固定教师配比后，这次选答调整的收益集中在 HMMT。</p>
+<p>再固定全部 382,333 份数学回答，把探索规则用于 STEM。HMMT 保持在 71.03%，GPQA 从 72.22% 升至 74.75%，在 198 道题上净多答对 5 道。这次替换同时改变了 STEM 题的教师配比和选答。 <a class="appendix-cite" href="#app-quality">附录 B</a></p>
+<details><summary>只重选 STEM 回答，验证损失如何变化？</summary>
+<p>数学回答固定，两组训练分别在第 146 和 148 步结束。开启思考时，数学验证损失从 0.47618 变为 0.47588，STEM 从 0.61364 变为 0.61160。标准 STEM 验证集上，损失从 0.46160 变为 0.46401。 <a class="appendix-cite" href="#app-loss">附录 E</a></p>
+</details>
+
+<p>回到第 3 节，复算和重查假设都可能用到同一个检查词。要知道学生在训练中反复见到了什么，我们还要分清每一步在检验什么，并追踪同一种推理动作出现在哪些题上。</p>
+
+<h2 id="sec-5">5. 逐题评分如何改变推理模式的跨题覆盖？</h2>
+<p>我们回到第 3 节的 Rubric 选集与随机 8∶2 混配选集。两者在 30.24%（127,104／420,273 道）的题上选择了不同回答。以下分析使用其中 56.48%（71,792 对）的同题回答。</p>
+<p>Fu 等人<a class="year" href="#ref-fu">（2026）</a>研究了在一道题上反复采样能够访问哪些推理状态。离线 SFT 每题保留一条轨迹，我们关心同一个有依据的推理动作能在多少道题上出现。</p>
+<p>我们用第 2 节的 SSR 标注区分这些模式。每个模式由步骤所用的技能、开始时的状态和所沿的推理路线组成。若操作和依赖都有效，且该步有助于推进、确认、恢复或结束推理，就将它计为获支持的步骤。<strong>跨题覆盖</strong>按题计数，同一模式在一道题上得到多次支持，也只计一次。 <a class="appendix-cite" href="#app-coverage">附录 C</a></p>
+<figure id="fig-8"><div data-paper-plot="coverage"></div><img src="assets/figures/en/figure-6.png" alt="Quality scoring has a higher supported-step share, while random mixing demonstrates more patterns on at least twenty questions." width="2112" height="717" decoding="async"><figcaption><strong>图 8。</strong> 在 71,792 对回答中，Rubric 选集的获支持步骤占比更高（87.58% 对 81.89%）。随机混配有更多模式在至少 20 道题上获得支持（2,251 种对 1,797 种）。</figcaption></figure>
+<p>这多出的 25.26%（净增 454 种）主要来自低频模式。在至少一组达到 20 题门槛的 2,255 种模式中，20.31%（458 种）只在随机混配中达标。逐题评分也选到了这些模式，但各出现在 1–19 道题上。反过来，0.18%（4 种）只在逐题评分中达标。 <a class="appendix-cite" href="#app-coverage">附录 C</a></p>
+<p>随机混配本身也有更多获支持的步骤。我们逐题配平两份回答的获支持步骤数，每组保留 2,124,245 步。重复抽样 32 次后，随机混配平均多覆盖 <strong>8.81%（146.4 种）</strong>。同样多的步骤，可以让学生在更多不同的题上反复看到同一种推理动作。抽样只用于分析，训练保留完整回答。 <a class="appendix-cite" href="#app-coverage">附录 C</a></p>
+<details><summary>遇到推理障碍时，两份选集有什么不同？</summary>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 5. 所选回答中的受阻状态与恢复步骤</caption><thead><tr><th scope="col">Behavior on questions with different selected responses</th><th scope="col">Quality scoring</th><th scope="col">Random mixing</th></tr></thead><tbody>
+<tr><td>Questions with at least one blocked or conflicting state</td><td>15.04% (10,794 / 71,792)</td><td>24.94% (17,904 / 71,792)</td></tr>
+<tr><td>Among the 7,640 pairs where both responses get stuck, share of blocked steps with feedback and recovery or progress</td><td>28.30%</td><td>28.09%</td></tr>
+</tbody></table></div>
+<p>随机混配让学生在更多题上见到推理受阻的情形，多出 9.90 个百分点（7,110／71,792 道）。在两份回答都受阻的 7,640 道题上，反馈后恢复或推进的步骤占比接近。两组主要差在有多少道题展示了这种处境。 <a class="appendix-cite" href="#app-coverage">附录 C</a></p>
+</details>
+
+<h2 id="sec-6">6. 推理模式多样性能否指导同题选答？</h2>
+<p>第 5 节固定一种模式，数它出现在哪些题上。选答时可以反过来，固定一道题，比较两份回答内部的模式分布。一份证明可能反复沿同一路线推进，另一份则在推导、检验猜想和回查条件之间切换。即使这些动作在整个训练集中都很常见，后一份回答内部的模式也可能更多样。</p>
+<p>在一组独立的训练实验中，我们统计每份回答中各种 SSR 模式出现的频率，用归一化熵衡量模式多样性，每题选熵较高的一份。我们不预设教师配比，在双方标签齐全的题中，最终有 36.85% 的回答来自 OSS。表 6 将它与两种兼顾步骤质量的规则并列。</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 6. 三种选答规则的训练集构成与 A3B 成绩</caption><thead><tr><th scope="col">A3B selection objective</th><th scope="col">OSS share</th><th scope="col">Normalized raw SSR entropy</th><th scope="col">Strictly valid steps</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead><tbody>
+<tr><td>Prioritize pattern diversity</td><td>36.85%</td><td><strong>0.5881</strong></td><td>85.49%</td><td><strong>72.35%</strong></td><td><strong>76.26%</strong></td></tr>
+<tr><td>Balance coverage, valid steps, and low redundancy</td><td>38.11%</td><td>0.5648</td><td><strong>90.77%</strong></td><td>70.45%</td><td>74.75%</td></tr>
+<tr><td>Require valid steps and exploration before selecting for coverage</td><td>22.38%</td><td>0.5667</td><td>89.01%</td><td>70.83%</td><td>71.72%</td></tr>
+</tbody></table></div>
+<p>各方案均在约 42 万道题上训练。表中的训练数据指标取自两位教师标签均完整的题，占全池的 98.30%（413,146／420,273 道）。 <a class="appendix-cite" href="#app-training">附录 D</a></p>
+<p>为比较两种选法，多样性优先与随机 8∶2 混配从同一检查点出发，使用相同的随机种子、优化器和学习率调度，各更新 153 步。 <a class="appendix-cite" href="#app-training">附录 D</a></p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 7. 多样性优先与随机混配的配对评测</caption><thead><tr><th scope="col">Held-out evaluation, matched start and update budget</th><th scope="col">Random 80:20</th><th scope="col">Diversity first</th><th scope="col">Paired difference, percentage points [95% interval]</th></tr></thead><tbody>
+<tr><td>HMMT, 33 questions × 32 repeats</td><td>69.41%</td><td><strong>72.35%</strong></td><td><strong>+2.94 [1.14, 5.11]</strong></td></tr>
+<tr><td>GPQA, 198 questions</td><td>72.73%</td><td>76.26%</td><td>+3.54 [−2.02, 9.09]</td></tr>
+<tr><td>IMO, 400 questions</td><td>70.50%</td><td>67.50%</td><td>−3.00 [−7.25, 1.25]</td></tr>
+</tbody></table></div>
+<figure id="fig-9"><img src="assets/figures/en/figure-7.png" alt="Paired score differences for diversity-first selection versus random mixing on HMMT, GPQA, and IMO." width="2112" height="689" decoding="async"><figcaption><strong>图 9。</strong> 多样性优先相对随机 8∶2 混配的学生成绩差。线段为按评测题配对重采样的 95% 区间。</figcaption></figure>
+<p>多样性优先的学生在 HMMT 上从 69.41% 提至 <strong>72.35%（+2.94 个百分点）</strong>。每题各答 32 次，45.5%（15／33 道）的题答对次数增加，9.1%（3 道）减少，其余持平。GPQA 和 IMO 的分差分别为 +3.54 和 −3.00 个百分点。在 HMMT 上，单条轨迹内部的模式多样性提供了有用的选答信号。 <a class="appendix-cite" href="#app-training">附录 D</a></p>
+
+<details id="sub-6-1"><summary>换用教师构成相近的参照，结果怎样？</summary>
+<p>质量与覆盖平衡组的 OSS 占比为 38.11%，多样性优先组为 36.85%。后者在 HMMT 上高 1.89 个百分点（95% 配对区间 −0.09 至 4.07）。两组分别训练 170 步和 153 步。 <a class="appendix-cite" href="#app-training">附录 D</a></p>
+</details>
+<details><summary>多样性优先的回答更容易拟合吗？</summary>
+<p>在相同的 153 次更新中，多样性优先与随机混配的平均训练损失分别为 0.6096 和 0.5802。多样性优先的学生在 HMMT 上得分更高，预测自己训练集中的回答却更难。 <a class="appendix-cite" href="#app-loss">附录 E</a></p>
+</details>
+<p>上述选答规则既改变了推理轨迹，也改变了教师构成。下一组实验把选择范围缩小到同一位教师对同一道题的多次作答。</p>
+
+<h2 id="sec-7">7. 迁移到 STEM，固定教师后如何选答？</h2>
+<p>我们换用 A26B Flash 学生，在 GPQA 和 FrontierScience Olympiad（FS-O）上评测。先在 4,974 道题上配对 V4.1 Flash 与 GLM53 的 9,948 份正确回答，再用包含 5,132 道题、43,246 份正确回答的扩展池做同教师对照。 <a class="appendix-cite" href="#app-transfer">附录 F</a></p>
+<h3 id="teacher-roles">7.1 相近的替换比例，补充了哪些推理过程？</h3>
+<p>以 Flash 回答为基础。只要 GLM53 的同题回答没有标注错误，就用它替换原回答，不设配额。最终换入 20.83%（1,036／4,974 份）。其中 30.79%（319 份）包含多个假设步骤，2.99%（31 份）包含回溯，其余 66.22%（686 份）为其他零错回答。替换比例同样接近五分之一，但大多数替换回答都没有触发数学实验中的探索条件。 <a class="appendix-cite" href="#app-transfer">附录 F</a></p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 9. 不同 STEM 选答策略下的 A26B 成绩（训练六轮）</caption><thead><tr><th scope="col">A26B selection recipe, six epochs</th><th scope="col">How answers are chosen</th><th scope="col">Training questions</th><th scope="col">GPQA</th><th scope="col">FS-O</th></tr></thead><tbody>
+<tr><td>Pure Flash</td><td>Use Flash for every question</td><td>4,974</td><td>87.37%</td><td>64%</td></tr>
+<tr><td>Pure GLM53</td><td>Use GLM53 for every question</td><td>4,974</td><td>86.87%</td><td>66%</td></tr>
+<tr><td>Supplement Flash with GLM53</td><td>Replace Flash answers with GLM53 alternatives with zero annotated errors</td><td>4,974</td><td>87.54%</td><td>64%</td></tr>
+<tr><td>Supplement GLM53 with Flash</td><td>Reverse the roles of the base and supplementary teachers</td><td>4,974</td><td>84.85%</td><td>68%</td></tr>
+<tr><td>Filter for known defects first</td><td>Exclude candidates with known problematic reasoning patterns first</td><td>4,974</td><td>85.86%</td><td>64%</td></tr>
+<tr><td>Rank by unresolved defects</td><td>Group candidates by reasoning defects they leave unresolved</td><td>4,974</td><td>85.35%</td><td>63%</td></tr>
+<tr><td>Check whether steps support later reasoning in longer answers</td><td>For the longer half of original responses, check whether the alternative provides stronger support for later steps</td><td>5,132</td><td>86.87%</td><td>63%</td></tr>
+</tbody></table></div>
+<p>交换两位教师的角色后，GPQA 从 87.54% 变为 84.85%，FS-O 从 64% 变为 68%。两项评测偏好的搭配不同。这里同时改变了教师和回答，下一组对照将教师固定。 <a class="appendix-cite" href="#app-transfer">附录 F</a></p>
+<h3 id="same-teacher">7.2 同一教师的多条轨迹，怎样取舍？</h3>
+<p>在扩展池中，第一种规则优先选择能交代判断依据、且中间结果能用于后续推导的回答。质量相近时，优先保留较少见的模式。第二种规则沿用每道题的教师，优先选择偏离后能回到有效推理的回答。两种规则在 <strong>53.78% 的题上（2,760／5,132 道）</strong>选了不同轨迹。</p>
+<p>换答题中，36.49%（1,007／2,760 道）的两份回答都有路线标签。优先考虑恢复后，明显偏离且直到结尾仍未回归的回答占比从 13.21%（133 份）降至 0%。一份回答即使回到了正题，之前的探索又给后面的推导留下了什么？</p>
+<figure id="fig-10"><img src="assets/figures/en/figure-9.png" alt="Two responses by the same teacher take different routes to the same scaling law for a noodle breaking under its own weight." width="2112" height="620" decoding="async"><figcaption><strong>图 10。</strong> 一份回答绕去猜测题目来源，另一份较早回到力学分析。两者都由自重弯矩和截面模量推导断裂条件，得到临界长度与直径的平方根成正比。</figcaption></figure>
+<p>图 10 中，猜测题目的出处没有提供计算断裂条件所需的信息。两组学生各训练六轮。表 10 同时比较留出题成绩和第 36–56 步对各自训练文本的平均损失。</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 10. 固定教师后的同题换答对照</caption><thead><tr><th scope="col">A26B, same question and teacher</th><th scope="col">Prioritize derivation and evidence</th><th scope="col">Prioritize recovery after detours</th></tr></thead><tbody>
+<tr><td>Substantial deviation without a late return, on 1,007 replacements with labels on both sides</td><td>13.21%</td><td>0.00%</td></tr>
+<tr><td>Mean training loss over 21 shared updates</td><td>0.8597</td><td>0.8381</td></tr>
+<tr><td>GPQA accuracy</td><td>88.26%</td><td>86.87%</td></tr>
+<tr><td>FS-O accuracy</td><td>67.33%</td><td>60.00%</td></tr>
+</tbody></table></div>
+<p>恢复优先的学生在 21 次共有更新中的 19 次训练损失更低。证据优先的学生在 GPQA 和 FS-O 上分别得到 88.26% 和 67.33%，恢复优先为 86.87% 和 60.00%。固定教师后，两种选法仍让学生看到不同的推理过程。选答时，除了看回答能否回到正题，还值得检查前面的探索如何支持后面的判断。 <a class="appendix-cite" href="#app-transfer">附录 F</a></p>
+
+<h2 id="sec-8">8. 讨论</h2>
+<p>求根时，检验是否存在第二个正根，有助于证明唯一性。计数时，重查行长的上界让学生发现了遗漏的情形。猜测面条断裂问题的出处，却没有为计算弯矩提供信息。<strong>判断一段探索是否值得保留，关键在于它能帮助学生检验或修正哪一步推理。</strong></p>
+<p>每题只能保留一份回答时，我们建议先检查推导是否可靠，再回看学生出错时容易忽略哪些条件，优先寻找能展示如何检验这些条件的同题回答。即便教师配比固定，选择在哪些题上补充探索也会影响学生表现。</p>
+<p>选好回答后，还要从训练集整体检查同一种推理动作能否在不同题上反复出现。逐题配平获支持步骤数后，随机混配中达到 20 题门槛的模式仍比 Rubric 选集多 8.81%。回到单题，另一组训练用回答内部的模式多样性选答，HMMT 比随机混配高 2.94 个百分点。前者衡量学生在多少道题中见过同一动作，后者考察一份回答能展示多丰富的推理过程。</p>
+<p>当来自多个领域、多个教师的轨迹已经选定，这些互补的推理过程应该怎样共同训练一个学生？从第一步起就混合训练，还是先让不同分支各自形成专长，再合并权重？</p>
+</article>
+<section class="end-section study-appendix" aria-labelledby="appendix">
+<h2 id="appendix">附录：实验数据</h2>
+<p>展开各项比较，可查看样本、测量结果及其不确定性。随附 CSV 文件提供图表背后的数据。</p>
+<details id="app-mix">
+  <summary><span class="appendix-letter">A.</span> 教师混配与推理时路由</summary>
+  <p>各训练方案使用相同的 420,273 道题（382,333 道数学题和 37,940 道 STEM 题）。每题保留一份最终答案通过验证的完整回答。表中改变 OSS 回答的占比，其余来自 V4Pro。在另一项单教师比较中，R1 的 IMO 成绩为 55.25%。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Five teacher mixtures">
+    <table>
+      <caption>表 A1. 不同 OSS 混配比例下的学生成绩</caption>
+      <thead><tr><th scope="col">OSS share</th><th scope="col">HMMT</th><th scope="col">IMO</th><th scope="col">GPQA</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">0%</th><td>65.44%</td><td>68.00%</td><td>73.23%</td></tr>
+        <tr><th scope="row">20%</th><td>69.41%</td><td>70.50%</td><td>72.73%</td></tr>
+        <tr><th scope="row">50%</th><td>69.89%</td><td>65.75%</td><td>73.23%</td></tr>
+        <tr><th scope="row">80%</th><td>69.41%</td><td>64.75%</td><td>71.72%</td></tr>
+        <tr><th scope="row">100%</th><td>64.97%</td><td>62.00%</td><td>68.18%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>HMMT 包含 33 道原题。混配和纯 V4Pro 每题作答 32 次，纯 OSS 使用完整评测汇总值。与纯 V4Pro 相比，20% OSS 混配的 HMMT 高 3.98 个百分点，逐题配对 bootstrap 的 95% 区间为 [1.04, 7.39]，51.5%（17 道）提高，18.2%（6 道）降低，30.3%（10 道）持平。在 198 道 GPQA 题上的分差为 −0.51 个百分点 [−6.57, 5.56]。每种方案训练一次。</p>
+  <figure class="appendix-plot"><div data-paper-plot="hmmt-items"></div><img src="assets/figures/en/appendix-hmmt.svg" width="600" height="198" alt="Each dot is one HMMT question. The mixed student improved on 17 questions, tied on 10, and declined on six."><figcaption>每个点是一道题，位置表示混配后 32 次作答中答对次数增加或减少了多少。选中一个点可查看两组的答对次数。</figcaption></figure>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="HMMT routing on shared attempts">
+    <table>
+      <caption>表 A2. HMMT 同题路由对照</caption>
+      <thead><tr><th scope="col">Recipe</th><th scope="col">Information used at inference</th><th scope="col">Success</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Random routing between pure students</th><td>V4Pro and OSS probabilities of 80% and 20%</td><td>65.45%</td></tr>
+        <tr><th scope="row">One student trained on the 80:20 mixture</th><td>Question alone</td><td>69.31%</td></tr>
+        <tr><th scope="row">Same-question routing between pure students</th><td>Success rates from the other half of the attempts on that question</td><td>69.34%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>同题路由对 20,000 次随机的 15/16 划分取平均，交换两半，平局时等权。混配学生相对随机路由提高 3.85 个百分点 [1.06, 6.90]，与同题路由相差 −0.03 个百分点 [−3.01, 2.96]。比较取两个纯教师学生和三种混配均具备的 31 次作答。</p>
+  <p class="data-files"><a href="assets/data/study-hmmt-questions.csv" download>HMMT 逐题计数（CSV）</a> · <a href="assets/data/study-hmmt-routing.csv" download>路由对照（CSV）</a></p>
+</details>
+<details id="app-quality">
+  <summary><span class="appendix-letter">B.</span> 回答质量、学生作答与探索</summary>
+  <p>对同一个方程 <i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0，其中整数 <i>n</i> &gt; 1，V4Pro 很早就进入单调性论证（33 个标注步骤）。OSS 检验并撤回多根猜想后才使用单调性（145 步）。两者均证明 <i>x</i> = 1 是唯一正根，方法匹配得分均为 0.90，满分为 1。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Annotated mathematics response quality">
+    <table>
+      <caption>表 B1. 数学选集的回答质量与探索步骤</caption>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Random 80:20</th><th scope="col">Quality rubric</th><th scope="col">After adding reliable exploration</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Responses with zero annotated errors</th><td>75.98%</td><td>80.81%</td><td>81.91%</td></tr>
+        <tr><th scope="row">No flagged errors and (≥2 hypothesis steps or ≥1 backtrack)</th><td>17.67%</td><td>18.32%</td><td>31.89%</td></tr>
+        <tr><th scope="row">Mean method match</th><td>0.9431</td><td>0.9501</td><td>0.9446</td></tr>
+        <tr><th scope="row">Mean share of hypothesis steps</th><td>5.49%</td><td>4.85%</td><td>6.08%</td></tr>
+        <tr><th scope="row">Mean share of backtracking steps</th><td>0.61%</td><td>0.50%</td><td>0.61%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>回答属性统计中，有标签的数学回答数分别为：随机混配 382,026 份，逐题评分 382,025 份，补充探索后 382,026 份。表 B1 第二行和图 7a取三组均有标注的 382,025 道数学题。另外，在 V4Pro、OSS 和 R1 都有标签的 419,947 道题中，V4Pro 和 OSS 的标注零错率分别为 80.01% 和 62.96%，假设步骤占比分别为 5.36% 和 6.90%。</p>
+  <p>对齐起训点后，逐题评分和随机混配的 HMMT 成绩分别为 67.99% 和 69.41%，配对差值为 −1.42 个百分点 [−3.60, 0.57]。GPQA 分别为 71.21% 和 72.73%，相差 −1.52 个百分点 [−7.07, 3.54]。95% 区间通过配对重采样原题得到。</p>
+  <p><strong>学生作答中的检查词。</strong> 我们在推理文本中统计 <i>check</i>、<i>verify</i>、<i>confirm</i> 等词及其变体，每次作答按字符数换算为每千字符的命中次数。答案标记包括 <i>answer is</i>、<i>final answer</i> 和方框答案等，可能指向中间结果。图 5 的统计衡量检查相关的表述。要判断一次检查是否修正了错误，还需看具体推导。</p>
+  <p>在 33 道题中，26 道既有正确作答也有错误作答。图 5b 逐题比较两组密度的中位数。若再要求同题的两次作答中，较长者不超过较短者的 1.1 倍，共得到 386 对正误作答。一次作答可以参与多对比较。逐题取配对密度差的均值后，65.38%（17／26 道）的正确作答密度更高。</p>
+<p>教师间的差异取决于比较对象。Li 等人<a class="year" href="#ref-li">（2026）</a>观察到 OSS 比 R1 更少另起分支，我们的求根例子中 OSS 比 V4Pro 探索得更久。</p>
+  <p>探索规则先筛出标注零错的 OSS 候选，优先选择至少有两个假设步骤的回答，其次选择含回溯的回答。在每一层中，按同题 OSS 与 V4Pro 的综合分差排序。在具备所需标签的题目中，数学和 STEM 的合格比例分别为 20.5%（78,290／382,025）和 24.0%（9,115／37,922）。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Exploration results on held-out evaluations">
+    <table>
+      <caption>表 B2. 探索补充范围与学生成绩</caption>
+      <thead><tr><th scope="col">Recipe</th><th scope="col">IMO</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Rank math questions by composite score gap</th><td>68.00%</td><td>69.41%</td><td>72.22%</td></tr>
+        <tr><th scope="row">Add reliable exploration in mathematics</th><td>66.00%</td><td>71.03%</td><td>72.22%</td></tr>
+        <tr><th scope="row">Add reliable exploration in mathematics and STEM</th><td>67.75%</td><td>71.03%</td><td>74.75%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>前两种方案各在 20.00%（76,466／382,333）的数学题上选用 OSS，OSS 题位重合率为 46.27%（35,379／76,466）。后两种固定全部 382,333 份数学回答。在 37,940 份 STEM 回答中，21.66%（8,219 份）改用 OSS，8.51%（3,228 份）改回 V4Pro。GPQA 上，9.60%（19 道）由错变对，7.07%（14 道）由对变错，83.33%（165 道）结果不变，在 198 道题上净增 2.53 个百分点 [−3.03, 8.08]。</p>
+  <p>另一种难度定向方案同样在约 20% 的数学题上使用 OSS。IMO 困难和前沿题的答对数从 14 增至 20，简单题准确率从 98.5% 变为 92.6%，总体从 67.75% 变为 68.00%。难度分层依据已有模型的表现。该方案也放宽了过程错误限制，并增加了轨迹长度。</p>
+  <p><strong>数学选答与学生复测。</strong> 在选中的 76,466 份 OSS 数学回答中，96.14%（73,517 份）有至少两步假设，另外 3.86%（2,949 份）有回溯。图 7b 的 304,358 道题包括两种选法保留同一份回答的题。两组都达到探索门槛的有 67,338 道，两组都未达到的有 188,692 道。</p>
+  <p>我们另将第 3 节逐题评分的学生与数学补充探索的学生在同一批 HMMT 题上逐题比较。每组 1,056 次作答，分别答对 718 次和 750 次（+3.03 个百分点）。补充探索后，48.48%（16 道）的题答对次数更多，24.24%（8 道）更少，27.27%（9 道）持平。两组的教师配比也有变化。逐题比较 32 次作答的平均检查词密度，补充探索后有 72.73%（24／33 道）的题密度更高。其中 12 道题的答对次数增加，6 道持平，6 道减少。</p>
+  <p>表 3 和表 B2 前两行固定数学教师配比，对照组改为按分差选答。两表沿用原评测汇总，其中数学补充探索的 HMMT 为 71.03%。按上述逐次记录重算为 71.02%（750／1,056）。</p>
+  <p class="data-files"><a href="assets/data/study-response-quality.csv" download>各选集的回答质量（CSV）</a> · <a href="assets/data/study-hmmt-checks.csv" download>HMMT 逐题作答与检查词（CSV）</a> · <a href="assets/data/study-exploration-pairs.csv" download>同题探索覆盖（CSV）</a></p>
+</details>
+<details id="app-coverage">
+  <summary><span class="appendix-letter">C.</span> 推理状态、获支持模式与障碍</summary>
+  <p>状态记录回答在步骤前后将哪些信息视为已确立，技能记录执行的操作，路线记录信息依赖以及该步延续还是修订当前思路。例如，将 <i>x</i> = 1 代入方程，利用候选值和原方程确认了一个根，而唯一性仍待证明。</p>
+  <p>认知状态熵使用每份回答中已确立、假设、待确认和冲突标签的分布。在 265,562 道数学题上，每位教师每题各有一份回答。V4Pro 的平均熵为 0.441 比特，OSS 为 0.628。在 531,124 个熵值的总离差平方和中，题间差异占 79.17%，教师均值差异占 3.05%，交互和残差变异占 17.78%。最后一项包括回答和标注的波动。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="SSR patterns across distinct questions">
+    <table>
+      <caption>表 C1. 按支持题数统计的推理模式覆盖</caption>
+      <thead><tr><th scope="col">Steps used</th><th scope="col">Minimum questions</th><th scope="col">Quality rubric</th><th scope="col">Random mix</th><th scope="col">Mix minus rubric</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">All supported steps</th><td>20</td><td>1,797</td><td>2,251</td><td>+454</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>5</td><td>2,782.1</td><td>2,954.4</td><td>+172.3</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>20</td><td>1,661.6</td><td>1,807.9</td><td>+146.4</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>50</td><td>1,143.8</td><td>1,247.5</td><td>+103.7</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>一个模式由步骤前的状态、技能和路线组成。严格获支持的步骤必须有帮助或必不可少，操作及依赖有效，并能推进、确认、恢复或结束推理。一个模式每题最多计一次。分片目标中的 80.69%（71,792／88,977 对）进入冻结分析。按题等权时，逐题评分和随机混配的严格获支持步骤占比分别为 87.58% 和 81.89%。在 32 次步骤匹配抽样中，每次按每对回答中较小的获支持步骤数对齐，从较大的一侧无放回抽样。每种方案每次保留 2,124,245 步。门槛设为 20 道题时，各次抽样的模式数差介于 129 和 158 之间。</p>
+<p>在至少一组达到 20 题门槛的 2,255 种模式中，Rubric 覆盖 79.69%（1,797 种），随机混配覆盖 99.82%（2,251 种）。逐题配平前，Rubric 和随机混配分别约有 263 万和 388 万个获支持步骤。将门槛改为 5 道和 50 道题时，配平后随机混配平均多覆盖 6.19%（172.3 种）和 9.06%（103.7 种）。Fu 等人<a class="year" href="#ref-fu">（2026）</a>报告同策略采样单题可访问完整训练参照中 71.5% 的状态簇。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Blocked states and subsequent progress">
+    <table>
+      <caption>表 C2. 两种选答规则下的受阻状态</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Quality rubric</th><th scope="col">Random mix</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Questions with at least one blocked or conflicting state</th><td>15.04% (10,794 / 71,792)</td><td>24.94% (17,904 / 71,792)</td></tr>
+        <tr><th scope="row">Blocked steps with feedback and recovery or progress, among 7,640 pairs where both responses get stuck</th><td>28.30%</td><td>28.09%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>另一项按题等权的分析使用 181,281 对回答。在选答不同的子集中，名义 80∶20 混配的实际占比为 V4Pro 55.78%、OSS 44.22%。总体状态熵分别为混配 3.056 比特、纯 V4Pro 3.018、纯 OSS 2.981。在共有状态内，混配的技能熵为 4.234 比特，总体介于两个纯选集之间，在 STEM 上略高于两者。这些分布指标使用状态与技能的模式类别，上述配对分解则使用单份回答内部的认知状态标签。</p>
+  <p><a href="#app-training">附录 D</a> 给出按回答内多样性选答的学生评测结果。</p>
+  <p class="data-files"><a href="assets/data/study-pattern-coverage.csv" download>全部 32 次步骤匹配抽样（CSV）</a></p>
+</details>
+<details id="app-training">
+<summary><span class="appendix-letter">D.</span> 训练方案、共同预算与配对评测</summary>
+<p>各 A3B 方案从 V4Pro 和 OSS 中逐题保留一份完整回答。多样性优先选择回答内部原始状态–技能–路线模式归一化熵较高的回答，不设教师配额。质量与覆盖平衡方案兼顾覆盖、严格有效的步骤和较低的结构冗余。有效性与探索优先方案先施加有效性和探索要求，再按覆盖选答。随机对照按目标比例 80∶20 混合两位教师的回答。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Selection profiles on 413,146 jointly labeled questions"><table><caption>表 D1. 三种选答规则下的训练集属性</caption><thead><tr><th scope="col">Recipe</th><th scope="col">OSS share</th><th scope="col">Normalized raw SSR entropy</th><th scope="col">Strictly valid steps</th></tr></thead><tbody><tr><th scope="row">Diversity first</th><td>36.85%</td><td>0.5881</td><td>85.49%</td></tr><tr><th scope="row">Quality–coverage balance</th><td>38.11%</td><td>0.5648</td><td>90.77%</td></tr><tr><th scope="row">Validity and exploration first</th><td>22.38%</td><td>0.5667</td><td>89.01%</td></tr></tbody></table></div>
+<p>属性统计使用两位教师都具备完整标签的题目，完整训练集约有 42 万题。这里的熵衡量一份回答内部的原始模式分布。跨题覆盖则按支持同一模式的不同题目数统计。</p>
+<p>多样性优先和随机 80∶20 使用相同的起始检查点、随机种子 48、Muon 优化器、学习率调度（配置学习率为 0.00001）、全局批大小 256 和序列长度 131,072。各更新 153 步，对应 5,133,828,096 个 token 位置。记录的 230 项启动参数中，训练数据位置、优化器错误日志位置和中间检查点间隔不同。容量是批大小、序列长度和更新数的乘积；轨迹长度、打包和损失掩码都会改变受监督目标 token 数。质量覆盖平衡组和有效性探索优先组也共享初始检查点，记录的更新步数分别为 170 和 151。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Paired held-out evaluation"><table><caption>表 D2. 不同选答方案的配对评测分差</caption><thead><tr><th scope="col">Benchmark</th><th scope="col">Comparator</th><th scope="col">Questions × repeats</th><th scope="col">Diversity first</th><th scope="col">Comparator</th><th scope="col">Difference in percentage points [95% CI]</th><th scope="col">Improved / declined / tied</th></tr></thead><tbody><tr><th scope="row">HMMT</th><td>Random 80:20</td><td>33 × 32</td><td>72.35%</td><td>69.41%</td><td>+2.94 [1.14, 5.11]</td><td>15 / 3 / 15</td></tr><tr><th scope="row">HMMT</th><td>Quality–coverage balance</td><td>33 × 32</td><td>72.35%</td><td>70.45%</td><td>+1.89 [−0.09, 4.07]</td><td>14 / 10 / 9</td></tr><tr><th scope="row">GPQA</th><td>Random 80:20</td><td>198 × 1</td><td>76.26%</td><td>72.73%</td><td>+3.54 [−2.02, 9.09]</td><td>19 / 12 / 167</td></tr><tr><th scope="row">GPQA</th><td>Quality–coverage balance</td><td>198 × 1</td><td>76.26%</td><td>74.75%</td><td>+1.52 [−4.04, 7.07]</td><td>17 / 14 / 167</td></tr><tr><th scope="row">IMO</th><td>Random 80:20</td><td>400 × 1</td><td>67.50%</td><td>70.50%</td><td>−3.00 [−7.25, 1.25]</td><td>30 / 42 / 328</td></tr><tr><th scope="row">IMO</th><td>Quality–coverage balance</td><td>400 × 1</td><td>67.50%</td><td>66.50%</td><td>+1.00 [−3.50, 5.50]</td><td>42 / 38 / 320</td></tr></tbody></table></div>
+<p>两组按同一道题配对。HMMT 先逐题平均 32 次作答，再对 33 道题重采样。GPQA 和 IMO 每题作答一次。区间由 50,000 次逐题配对 bootstrap 抽样得到。提高、降低和持平的计数依据逐题准确率差值。</p>
+<p class="data-files"><a href="assets/data/study-ssr-selection.csv" download>选集属性（CSV）</a> · <a href="assets/data/study-training-settings.csv" download>训练设置记录（CSV）</a> · <a href="assets/data/study-ssr-paired-evaluation.csv" download>配对评测计数与区间（CSV）</a></p>
+</details>
+<details id="app-loss">
+<summary><span class="appendix-letter">E.</span> 训练损失、共有验证集损失与学生回答诊断</summary>
+<p>在相同的 153 次更新中，多样性优先和随机 80∶20 的平均训练语言模型损失分别为 0.6096 和 0.5802，均衡量预测各自目标文本的表现。多样性优先与质量覆盖平衡组共享四个验证指标，只有第 1 步有记录值。</p>
+<p>纯 V4Pro 和随机 80∶20 使用相同的四份验证输入、分词器和评测设置。在共同的 141 次更新中，每一步混配的训练损失都更高。下表验证值取自各自的训练终点。</p>
+<figure id="fig-11"><img src="assets/figures/en/figure-8.png" alt="Training loss for pure V4Pro and random mixing, with endpoint differences on four shared validation sets." width="2112" height="745" decoding="async"><figcaption><strong>图 11。</strong> 左图比较两个学生在前 141 次更新中对各自训练目标的损失，使用五步移动平均。右图比较相同验证集和评测设置下的终点损失，混配为第 153 步，纯 V4Pro 为第 141 步。差值为负表示混配学生的损失更低。</figcaption></figure>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Shared validation sets at recorded endpoints"><table><caption>表 E1. 纯 V4Pro 与随机混配的验证损失</caption><thead><tr><th scope="col">Validation set</th><th scope="col">Pure V4Pro (update 141)</th><th scope="col">Random 80:20 (update 153)</th><th scope="col">Second minus first</th></tr></thead><tbody><tr><th scope="row">Math validation</th><td>0.48687</td><td>0.48529</td><td>−0.00158</td></tr><tr><th scope="row">Math validation, thinking enabled</th><td>0.49105</td><td>0.47258</td><td>−0.01847</td></tr><tr><th scope="row">STEM validation</th><td>0.47733</td><td>0.46660</td><td>−0.01073</td></tr><tr><th scope="row">STEM validation, thinking enabled</th><td>0.61055</td><td>0.61228</td><td>+0.00173</td></tr></tbody></table></div>
+<p>两种探索选答方案使用相同的四份验证输入和数学训练回答，第二组额外重选 STEM 回答。终点损失使用各自记录的更新步。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Shared validation sets at recorded endpoints"><table><caption>表 E2. 两种探索补充范围下的验证损失</caption><thead><tr><th scope="col">Validation set</th><th scope="col">Math-only exploration selection (update 146)</th><th scope="col">Math and STEM exploration selection (update 148)</th><th scope="col">Second minus first</th></tr></thead><tbody><tr><th scope="row">Math validation</th><td>0.48248</td><td>0.48186</td><td>−0.00062</td></tr><tr><th scope="row">Math validation, thinking enabled</th><td>0.47618</td><td>0.47588</td><td>−0.00030</td></tr><tr><th scope="row">STEM validation</th><td>0.46160</td><td>0.46401</td><td>+0.00241</td></tr><tr><th scope="row">STEM validation, thinking enabled</th><td>0.61364</td><td>0.61160</td><td>−0.00204</td></tr></tbody></table></div>
+<div id="sub-6-2">
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>表 8. 两种训练配方下的 GPQA 作答表现</caption><thead><tr><th scope="col">Same 179 GPQA questions</th><th scope="col">Mixed minus pure V4Pro</th><th scope="col">Paired 95% interval</th></tr></thead><tbody>
+<tr><td>Unsupported jumps per response</td><td>−1.13 steps</td><td>[−1.62, −0.70] steps</td></tr>
+<tr><td>Final-answer accuracy</td><td>0.00 percentage points</td><td>[−7.26, 6.70] percentage points</td></tr>
+</tbody></table></div>
+</div>
+<p>GPQA 诊断比较同一批 179 道题上的学生输出标注。正确率以百分点计，验证和无依据跳步以每份回答的步数计，逐题评分使用各指标的原始单位。结果与差值均对应这个共有标注子集。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Student outputs on 179 shared GPQA questions"><table><caption>表 E3. 179 道 GPQA 题上的学生作答差异</caption><thead><tr><th scope="col">Measure</th><th scope="col">Unit</th><th scope="col">Random 80:20 minus pure V4Pro</th><th scope="col">Paired 95% interval</th></tr></thead><tbody><tr><th scope="row">Correctness</th><td>percentage points</td><td>0.00</td><td>[−7.26, 6.70]</td></tr><tr><th scope="row">Redundancy score</th><td>score points</td><td>−0.17</td><td>[−0.22, −0.12]</td></tr><tr><th scope="row">Method match score</th><td>score points</td><td>+0.02</td><td>[−0.02, 0.07]</td></tr><tr><th scope="row">Verification steps</th><td>steps per response</td><td>−0.21</td><td>[−0.46, 0.04]</td></tr><tr><th scope="row">Unsupported jumps</th><td>steps per response</td><td>−1.13</td><td>[−1.62, −0.70]</td></tr></tbody></table></div>
+<p class="data-files"><a href="assets/data/study-language-model-loss.csv" download>分更新步的训练与验证损失（CSV）</a> · <a href="assets/data/study-student-gpqa-diagnostics.csv" download>配对学生回答诊断（CSV）</a></p>
+</details>
+<details id="app-transfer">
+  <summary><span class="appendix-letter">F.</span> 两个候选池上的 STEM 迁移</summary>
+  <p>两个候选池均用于训练 A26B Flash 学生。第一池配对 V4.1 Flash 和 GLM53 的回答，扩展池还包括 V4Pro 和 K3 的回答。每次训练每题保留一份最终答案通过验证的完整回答。评测先逐题平均已有重复作答，再分别在 198 道 GPQA 题和 100 道 FrontierScience Olympiad（FS-O）题内按题等权汇总。</p>
+<p>各组重复作答的次数不同。例如，用 GLM53 补充 Flash 的三次 GPQA 成绩为 89.90%、83.84% 和 88.89%。</p>
+  <p>配对教师池含 4,974 道共有题和 9,948 份正确候选，每道题每位教师各一份。以 Flash 为基础的补充方案接受全部零错 GLM53 备选，占 20.83%（1,036／4,974），不设教师配额。按优先层级，其中 30.79%（319 份）有多个假设步骤，2.99%（31 份）因回溯入选，66.22%（686 份）为其他零错回答。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="STEM response selection and training pool sizes">
+    <table>
+      <caption>表 F1. A26B 的 STEM 选答对照</caption>
+      <thead><tr><th scope="col">Response selection</th><th scope="col">Training questions</th><th scope="col">GPQA</th><th scope="col">FS-O</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Flash only</th><td>4,974</td><td>87.37%</td><td>64%</td></tr>
+        <tr><th scope="row">GLM53 only</th><td>4,974</td><td>86.87%</td><td>66%</td></tr>
+        <tr><th scope="row">Flash with zero-error GLM53 alternatives</th><td>4,974</td><td>87.54%</td><td>64%</td></tr>
+        <tr><th scope="row">GLM53 with Flash supplements</th><td>4,974</td><td>84.85%</td><td>68%</td></tr>
+        <tr><th scope="row">Filter candidates for known reasoning defects first</th><td>4,974</td><td>85.86%</td><td>64%</td></tr>
+        <tr><th scope="row">Rank by unresolved reasoning defects</th><td>4,974</td><td>85.35%</td><td>63%</td></tr>
+        <tr><th scope="row">Review support for later steps in the longer half of original responses</th><td>5,132</td><td>86.87%</td><td>63%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>以 GLM53 补充 Flash 时，三次 GPQA 成绩为 89.90%、83.84% 和 88.89%。扩展池含 5,132 道题和 43,246 份正确候选。第一种选法优先考虑决策证据和能被后续推理使用的推导，在相近候选中优先选较少见的模式。恢复优先方案在保持每道题教师不变的前提下替换了 53.78%（2,760／5,132）的完整回答。两个选集各有 5,132 份回答，教师构成一致。GLM53 占 71.84%（3,687 份），V4Pro 占 14.40%（739 份），V4.1 Flash 占 13.70%（703 份），K3 占 0.06%（3 份）。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Expanded STEM candidate pool scores">
+    <table>
+      <caption>表 F2. 扩展池中固定教师的换答结果</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Derivation and evidence first</th><th scope="col">Recovery after detours first</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Substantial deviation without a late return, among 1,007 replacements labeled on both sides</th><td>13.21%</td><td>0.00%</td></tr>
+        <tr><th scope="row">Mean training loss on each run’s own targets, steps 36–56</th><td>0.8597</td><td>0.8381</td></tr>
+        <tr><th scope="row">GPQA accuracy</th><td>88.26%</td><td>86.87%</td></tr>
+        <tr><th scope="row">FS-O accuracy</th><td>67.33%</td><td>60.00%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>在干意面例子中，两份回答都从弯矩和截面模量推导断裂条件，得到临界长度与直径的平方根成正比。一份回答中途探索了题目的可能来源。恢复优先学生在 21 次共有更新中有 19 次训练损失较低，度量目标是各自的训练文本。这两组没有共有验证集损失可供比较。</p>
+  <p class="data-files"><a href="assets/data/study-stem-evaluations.csv" download>STEM 准确率、题数与重复次数（CSV）</a></p>
+</details>
+</section>
+<section class="end-section references" aria-labelledby="references">
+<h2 id="references">参考文献</h2>
+<ul>
+<li id="ref-fu">Fu, Z., He, B., Zuo, Y., Huang, H., Zhang, J., Xiao, R., et al. (2026). Rethinking On-Policy Distillation of Large Language Models II: One Training Example.  <a href="https://arxiv.org/abs/2609.04172" target="_blank" rel="noopener">arXiv:2609.04172</a></li>
+<li id="ref-hu">Hu, Z., Xiao, Z., Song, L., Jiang, F., Li, Y., Xiong, Z., et al. (2026). When the Strongest Teacher Is Not the Best Teacher: Student-Centric Answer Selection. EMNLP 2026. <a href="https://aclanthology.org/2026.emnlp-main.1369/" target="_blank" rel="noopener">ACL Anthology</a> · <a href="https://arxiv.org/abs/2605.26872" target="_blank" rel="noopener">arXiv:2605.26872</a></li>
+<li id="ref-just">Just, H. A., Ko, M., &amp; Jia, R. (2026). The Signal is in the Steps: Local Scoring for Reasoning Data Selection. ICML 2026. <a href="https://proceedings.mlr.press/v306/just26a.html" target="_blank" rel="noopener">PMLR 306</a> · <a href="https://arxiv.org/abs/2510.03988" target="_blank" rel="noopener">arXiv:2510.03988</a></li>
+<li id="ref-kong">Kong, L., Liu, X., Chen, G., Ma, M. Q., Song, X., Sun, Y., et al. (2026). From Reasoning Traces to Reusable Modules: Understanding Compositional Generalization in Language Model Reasoning. ICML 2026. <a href="https://proceedings.mlr.press/v306/kong26c.html" target="_blank" rel="noopener">PMLR 306</a> · <a href="https://arxiv.org/abs/2606.18089v1" target="_blank" rel="noopener">arXiv:2606.18089v1</a></li>
+<li id="ref-li">Li, Z., Xi, X., Chen, Z., Wang, W., Jiang, G., Shen, R., et al. (2026). On the Role of Reasoning Patterns in the Generalization Discrepancy of Long Chain-of-Thought Supervised Fine-Tuning. COLM 2026. <a href="https://openreview.net/forum?id=wlxD1XluZO" target="_blank" rel="noopener">OpenReview</a> · <a href="https://arxiv.org/abs/2604.01702" target="_blank" rel="noopener">arXiv:2604.01702</a></li>
+<li id="ref-yang">Yang, Y., Lai, M., Zhao, W., Fan, X., Xi, Z., Wu, M., et al. (2026). Which Reasoning Trajectories Teach Students to Reason Better? A Simple Metric of Informative Alignment. ACL 2026. <a href="https://aclanthology.org/2026.acl-long.1950/" target="_blank" rel="noopener">ACL Anthology</a></li>
+</ul></section>
+<footer class="paper-foot"><div class="foot-tools"><a href="assets/figures/en/figures.pdf?v=8ec5e698" target="_blank" rel="noopener">下载全部十一幅图（PDF）</a><a href="#top">返回页首 ↑</a></div></footer>
+</main><dialog id="image-viewer" aria-label="Enlarged figure"><div class="viewer-head"><span></span><button autofocus>关闭</button></div><img alt=""></dialog></body></html>

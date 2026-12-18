@@ -30,10 +30,12 @@ redirect_from:
 ## Technical Reports
 
 <div class="entry">
-  <div><a href="https://longcat.ai/blog/longcat-2.5/" target="_blank" rel="noopener">Introducing LongCat-2.5</a><br>Meituan, LongCat Team</div>
+  <div><a href="https://longcat.ai/blog/longcat-2.5/" target="_blank" rel="noopener">LongCat-2.5: Native Multimodality for Agentic Tasks</a><br>Meituan, LongCat Team</div>
   <img class="entry-art" alt="LongCat-2.5 results on code and general agent benchmarks" src="/images/longcat-2.5-agent-benchmarks.png">
 </div>
 
 <h2 id="selected-work">Selected Works <small>(<a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Full list</a>)</small></h2>
+
+{% include selected-blogs.html %}
 
 {% include selected-papers.html %}

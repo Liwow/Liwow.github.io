@@ -1,0 +1,19 @@
+selection,training_queries,benchmark,questions,scored_outputs,question_weighted_accuracy,v4_1_flash_responses,glm53_responses,v4pro_responses,k3_responses
+Pure Flash,4974,FS-O,100,100,0.64,4974,0,0,0
+Pure Flash,4974,GPQA,198,396,0.8737373737373737,4974,0,0,0
+Pure GLM53,4974,FS-O,100,100,0.66,0,4974,0,0
+Pure GLM53,4974,GPQA,198,396,0.8686868686868687,0,4974,0,0
+Supplement Flash with GLM53,4974,FS-O,100,200,0.64,3938,1036,0,0
+Supplement Flash with GLM53,4974,GPQA,198,594,0.8754208754208754,3938,1036,0,0
+Filter for known defects first,4974,FS-O,100,100,0.64,3317,1657,0,0
+Filter for known defects first,4974,GPQA,198,594,0.8585858585858586,3317,1657,0,0
+Rank by unresolved defects,4974,FS-O,100,100,0.63,3246,1728,0,0
+Rank by unresolved defects,4974,GPQA,198,396,0.8535353535353535,3246,1728,0,0
+Check later-step support in longer answers,5132,FS-O,100,100,0.63,3754,1313,65,0
+Check later-step support in longer answers,5132,GPQA,198,396,0.8686868686868687,3754,1313,65,0
+Supplement GLM53 with Flash,4974,FS-O,100,100,0.68,897,4077,0,0
+Supplement GLM53 with Flash,4974,GPQA,198,396,0.8484848484848485,897,4077,0,0
+Prioritize derivation and evidence,5132,FS-O,100,300,0.6733333333333333,703,3687,739,3
+Prioritize derivation and evidence,5132,GPQA,198,792,0.8825757575757576,703,3687,739,3
+Prioritize recovery after detours,5132,FS-O,100,100,0.6,703,3687,739,3
+Prioritize recovery after detours,5132,GPQA,198,396,0.8686868686868687,703,3687,739,3

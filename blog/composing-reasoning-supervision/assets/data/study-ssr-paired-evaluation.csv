@@ -1,0 +1,7 @@
+benchmark,recipe_a,recipe_b,paired_questions,responses_a,responses_b,accuracy_a_percent,accuracy_b_percent,difference_a_minus_b_pp,ci_low_pp,ci_high_pp,questions_improved,questions_declined,questions_tied,bootstrap_resamples,bootstrap_seed
+HMMT,Diversity first,Random 80:20,33,1056,1056,72.348485,69.412879,2.935606,1.136364,5.113636,15,3,15,50000,20261203
+HMMT,Diversity first,Quality–coverage balance,33,1056,1056,72.348485,70.454545,1.893939,-0.094697,4.071970,14,10,9,50000,20261203
+GPQA,Diversity first,Random 80:20,198,198,198,76.262626,72.727273,3.535354,-2.020202,9.090909,19,12,167,50000,20261203
+GPQA,Diversity first,Quality–coverage balance,198,198,198,76.262626,74.747475,1.515152,-4.040404,7.070707,17,14,167,50000,20261203
+IMO,Diversity first,Random 80:20,400,400,400,67.500000,70.500000,-3.000000,-7.250000,1.250000,30,42,328,50000,20261203
+IMO,Diversity first,Quality–coverage balance,400,400,400,67.500000,66.500000,1.000000,-3.500000,5.500000,42,38,320,50000,20261203

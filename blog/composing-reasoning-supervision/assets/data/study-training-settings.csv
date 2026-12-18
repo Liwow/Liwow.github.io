@@ -1,0 +1,8 @@
+selection_recipe,seed,optimizer,configured_learning_rate,global_batch_size,sequence_length,tokenizer_type,updates,sequence_token_positions
+Pure V4Pro,48,muon,1e-05,256,131072,BloomTokenizer,141,4731174912
+Random 80:20,48,muon,1e-05,256,131072,BloomTokenizer,153,5133828096
+Diversity first,48,muon,1e-05,256,131072,BloomTokenizer,153,5133828096
+Quality–coverage balance,48,muon,1e-05,256,131072,BloomTokenizer,170,5704253440
+Validity and exploration first,48,muon,1e-05,256,131072,BloomTokenizer,151,5066719232
+Math-only exploration selection,48,muon,1e-05,256,131072,BloomTokenizer,146,4898947072
+Math and STEM exploration selection,48,muon,1e-05,256,131072,BloomTokenizer,148,4966055936

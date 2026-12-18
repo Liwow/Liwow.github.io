@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="author" content="Jiajun Li, Yang Liu"><meta name="description" content="An empirical study of selecting one complete teacher response per query for reasoning SFT, based on the chain of thought leading to a verified final answer."><title>Composing Reasoning Supervision, Part I: Selecting One Reasoning Trace per Query — Jiajun Li, Yang Liu</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml"><link rel="alternate" hreflang="zh-CN" href="zh.html"><link rel="stylesheet" href="assets/paper.css?v=5f48c4ad"><link rel="stylesheet" href="assets/paper-plots.css?v=a011d2c7"><script defer src="assets/film-music.js?v=42124f73"></script><script defer src="assets/paper-plots.js?v=eda457a2"></script><script defer src="assets/trace-film.js?v=0cdfab5b"></script><script defer src="assets/paper-reader.js?v=6740c15b"></script></head>
+<body id="top"><a class="skip" href="#sec-1">Skip to the article</a>
+<nav class="contents" aria-label="Table of contents"><p>Contents</p><ol><li><a href="#sec-1"><span class="snum">1.</span><span class="slabel">Introduction</span></a></li><li><a href="#sec-2"><span class="snum">2.</span><span class="slabel">Mixing teachers on a fixed set of questions</span></a></li><li><a href="#sec-3"><span class="snum">3.</span><span class="slabel">Does rubric selection improve the training set?</span></a></li><li><a href="#sec-4"><span class="snum">4.</span><span class="slabel">Adding exploration while preserving sound reasoning</span></a></li><li><a href="#sec-5"><span class="snum">5.</span><span class="slabel">How does rubric selection change coverage across questions?</span></a></li><li><a href="#sec-6"><span class="snum">6.</span><span class="slabel">Can pattern diversity guide response selection?</span></a></li><li><a href="#sec-7"><span class="snum">7.</span><span class="slabel">Selecting STEM traces with the teacher held fixed</span></a></li><li><a href="#sec-8"><span class="snum">8.</span><span class="slabel">Discussion</span></a></li><li><a href="#appendix"><span class="snum"></span><span class="slabel">Experimental data</span></a></li><li><a href="#references"><span class="snum"></span><span class="slabel">References</span></a></li></ol></nav>
+<main class="paper"><details class="compact-nav"><summary>Contents</summary><ol><li><a href="#sec-1">Introduction</a></li><li><a href="#sec-2">Mixing teachers on a fixed set of questions</a></li><li><a href="#sec-3">Does rubric selection improve the training set?</a></li><li><a href="#sec-4">Adding exploration while preserving sound reasoning</a></li><li><a href="#sec-5">How does rubric selection change coverage across questions?</a></li><li><a href="#sec-6">Can pattern diversity guide response selection?</a></li><li><a href="#sec-7">Selecting STEM traces with the teacher held fixed</a></li><li><a href="#sec-8">Discussion</a></li><li><a href="#appendix">Experimental data</a></li><li><a href="#references">References</a></li></ol></details>
+<header class="titleblock"><h1>Composing Reasoning Supervision<span>Part I: Selecting One Reasoning Trace per Query</span></h1><div class="author" rel="author">Jiajun Li, Yang Liu</div><div class="affiliation">SouthEast University · Meituan</div><p class="pubdate"><a href="/#selected-work" target="_blank" rel="noopener">← Back to homepage</a> · <time datetime="2026-12">December 2026</time> · <a href="zh.html" lang="zh-CN" hreflang="zh-CN" target="_blank" rel="noopener">中文版</a></p></header>
+<figure class="trace-film" aria-label="An animated study of reasoning trace selection">
+    <div class="film-stage">
+        <div class="film-heading">
+            <h2>Which proof should the student learn from?</h2>
+            <p class="film-scope">Find the positive roots of <span class="film-equation"><i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0</span> for an integer <span class="film-equation"><i>n</i> &gt; 1.</span></p>
+        </div>
+        <div class="film-art">
+            <img class="film-poster" src="assets/figures/en/trace-film-poster.png?v=ef879a6e" width="1516" height="630" alt="Two reasoning paths connect the same question to its unique positive root. V4Pro uses monotonicity directly. OSS tests and revises a conjecture first.">
+            <canvas aria-hidden="true"></canvas>
+            <canvas class="film-transition" aria-hidden="true"></canvas>
+        </div>
+        <p class="film-caption">V4Pro and OSS both prove that <i>x</i> = 1 is the only positive root. Each training query keeps one teacher’s complete proof.</p>
+    </div>
+    <div class="film-console" hidden>
+        <span class="film-status" role="status"></span>
+        <div class="film-transport">
+            <button class="film-play" type="button" aria-label="Play animation"><svg width="14" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2 L14 8 L4 14Z"/></svg></button>
+            <div class="film-track">
+                <input type="range" min="0" max="6250" step="1" value="0" aria-label="Animation timeline" aria-valuetext="0 seconds, Proofs">
+                <div class="film-chapters" role="group" aria-label="Jump to a moment">
+                    <button type="button" data-chapter="0" title="Trace two proofs" aria-pressed="true">Proofs</button>
+                    <button type="button" data-chapter="1" title="Keep one response per question" aria-pressed="false">Pair</button>
+                    <button type="button" data-chapter="2" title="Vary the teacher mixture" aria-pressed="false">Mix</button>
+                    <button type="button" data-chapter="3" title="Score each response" aria-pressed="false">Rubric</button>
+                    <button type="button" data-chapter="4" title="Add reliable exploration" aria-pressed="false">Replace</button>
+                    <button type="button" data-chapter="5" title="Measure pattern coverage" aria-pressed="false">SSR</button>
+                    <button type="button" data-chapter="6" title="Evaluate the students" aria-pressed="false">Test</button>
+                    <button type="button" data-chapter="7" title="Hold the teacher fixed" aria-pressed="false">STEM</button>
+                </div>
+                <select class="film-chapter-select" aria-label="Jump to a moment">
+                    <option value="0">Two proofs</option>
+                    <option value="1">One response</option>
+                    <option value="2">Teacher mix</option>
+                    <option value="3">Rubric scores</option>
+                    <option value="4">Swap answers</option>
+                    <option value="5">Pattern coverage</option>
+                    <option value="6">Student scores</option>
+                    <option value="7">Same teacher</option>
+                </select>
+            </div>
+            <div class="film-meta"><span class="film-time" aria-hidden="true">0:00 / 0:50</span>
+                <button type="button" class="film-speed" title="Change playback speed">1.25×</button><a class="film-movie" href="assets/figures/en/reasoning-traces.mp4?v=1007d035" target="_blank" rel="noopener" aria-label="Open the 50-second film in a video player">MP4 ↗</a>
+            </div>
+        </div>
+        <div class="film-explore">
+            <fieldset data-options="teacher">
+                <legend>Compare the reasoning</legend>
+                <label><input type="radio" name="film-teacher" value="both" checked><span>Both</span></label>
+                <label><input type="radio" name="film-teacher" value="v4"><span>V4Pro</span></label>
+                <label><input type="radio" name="film-teacher" value="oss"><span>OSS</span></label>
+            </fieldset>
+            <fieldset data-options="pick" hidden>
+                <legend>Try a selection</legend>
+                <label><input type="radio" name="film-pick" value="both" checked><span>Compare options</span></label>
+                <label><input type="radio" name="film-pick" value="v4"><span>Keep V4Pro</span></label>
+                <label><input type="radio" name="film-pick" value="oss"><span>Keep OSS</span></label>
+            </fieldset>
+            <fieldset data-options="mix" hidden>
+                <legend>OSS responses</legend>
+                <label><input type="radio" name="film-mix" value="0"><span>0%</span></label>
+                <label><input type="radio" name="film-mix" value="20" checked><span>20%</span></label>
+                <label><input type="radio" name="film-mix" value="50"><span>50%</span></label>
+                <label><input type="radio" name="film-mix" value="80"><span>80%</span></label>
+                <label><input type="radio" name="film-mix" value="100"><span>100%</span></label>
+            </fieldset>
+            <fieldset data-options="metric" hidden>
+                <legend>Compare by</legend>
+                <label><input type="radio" name="film-metric" value="errorFree" checked><span>Zero annotated errors</span></label>
+                <label><input type="radio" name="film-metric" value="method"><span>Method fit</span></label>
+            </fieldset>
+            <fieldset data-options="replacement" hidden>
+                <legend>Compare the selection</legend>
+                <label><input type="radio" name="film-replacement" value="hypothesis" checked><span>Hypothesis steps</span></label>
+                <label><input type="radio" name="film-replacement" value="errorFree"><span>Zero annotated errors</span></label>
+            </fieldset>
+            <fieldset data-options="threshold" hidden>
+                <legend>Minimum questions per pattern</legend>
+                <label><input type="radio" name="film-threshold" value="5"><span>5</span></label>
+                <label><input type="radio" name="film-threshold" value="20" checked><span>20</span></label>
+                <label><input type="radio" name="film-threshold" value="50"><span>50</span></label>
+            </fieldset>
+            <fieldset data-options="benchmark" hidden>
+                <legend>Benchmark</legend>
+                <label><input type="radio" name="film-benchmark" value="HMMT" checked><span>HMMT</span></label>
+                <label><input type="radio" name="film-benchmark" value="GPQA"><span>GPQA</span></label>
+                <label><input type="radio" name="film-benchmark" value="IMO"><span>IMO</span></label>
+            </fieldset>
+            <a class="film-source" href="#sub-2-2">Read the two proofs</a>
+        </div>
+    </div>
+    <p class="film-static"><a href="assets/figures/en/reasoning-traces.mp4?v=1007d035" target="_blank" rel="noopener">Play the 50-second film</a></p>
+    <p class="film-static">Both teachers prove the same result. Choosing a complete response determines which reasoning steps the student sees. On the mathematics questions, quality-screened replacements raise the share of hypothesis steps from 4.85% to 6.08%. A separate training comparison tests how response diversity affects the student. <a href="#app-training">See the paired evaluations.</a></p>
+</figure>
+<article aria-label="Part I: Selecting One Reasoning Trace per Query"><h2 id="sec-1">1. Introduction</h2>
+<p>Two chains of thought lead to the same correct answer. Which one should a student learn from? We fixed 420,273 training questions and kept one complete response per question for supervised fine-tuning (SFT). Students trained exclusively on V4Pro or OSS responses scored 65.44% and 64.97% on HMMT, a mathematics competition benchmark. Replacing V4Pro responses with OSS responses on a random fifth of the questions yielded <strong>69.41%</strong>. The questions and the number of responses stayed fixed. What did the second teacher add? <a class="appendix-cite" href="#app-mix">Appendix A</a></p>
+<p>Prior work studies both the trace and the student. On a fixed set of math questions, Li et al. <a class="year" href="#ref-li">(2026)</a> improved student performance by filtering out DeepSeek-R1-0528 traces that frequently opened new branches. Yang et al. <a class="year" href="#ref-yang">(2026)</a> measured how well a trace fits a student using token probabilities and ranks assigned by the student. Hu et al. <a class="year" href="#ref-hu">(2026)</a> selected among correct responses by estimated learning cost.</p>
+<p><strong>Does the student learn more if we pick the highest-rated response to every question?</strong> We use a rubric to compare teachers’ solutions, then examine the student’s mistakes. Once the student has a plausible answer, how can it spot an omission? This question leads us to look for alternative solutions that show how to test and revise a conjecture. We then study how often a reasoning move recurs across questions and whether pattern diversity within a response can guide selection. Finally, we compare responses from the same teacher on each question.</p>
+
+<h2 id="sec-2">2. Mixing teachers on a fixed set of questions</h2>
+<h3 id="sub-2-1">2.1 How much does the teacher mix matter?</h3>
+<p>Our main experiment uses an A3B student. Math accounts for 90.97% of the questions (382,333) and STEM for 9.03% (37,940). V4Pro, OSS and R1 each supplied responses with verified final answers. We randomly assigned questions to V4Pro or OSS, varying the share assigned to OSS. <a class="appendix-cite" href="#app-mix">Appendix A</a></p>
+<figure id="fig-1"><div data-paper-plot="mix"></div><img src="assets/figures/en/figure-1.png" alt="IMO, HMMT, and GPQA scores as the share of OSS training answers increases from zero to 100 percent." width="2112" height="698" decoding="async"><figcaption><strong>Figure 1.</strong> Each question contributes one response. HMMT scores range from 69.41% to 69.89% at OSS shares of 20%, 50% and 80%. The endpoints use one teacher each.</figcaption></figure>
+<p>The three mixtures fall within half a percentage point on HMMT. The 80:20 and V4Pro-only students each made 32 attempts on each of 33 questions. The mixed student solved 51.5% of questions (17) more often and 18.2% (6) less often, tying on the rest. Its mean success rate was <strong>3.98 percentage points higher</strong> (95% paired interval 1.04 to 7.39). The GPQA difference was −0.51 points. We trained once per recipe and resampled paired evaluation questions to estimate intervals. <a class="appendix-cite" href="#app-mix">Appendix A</a></p>
+
+<details><summary>Mix responses during training or choose a student at test time?</summary>
+<p>We compare one student trained on mixed responses with two students trained on a single teacher each. At test time, we choose between the latter two at random in an 80:20 ratio or use their performance on earlier attempts at the same question.</p>
+<p>We split the 31 attempts available across all groups into sets of 15 and 16 per question. We select the student on one set, score it on the other and swap the sets.</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 1. HMMT scores for mixed training and inference-time routing</caption><thead><tr><th scope="col">Where mixing happens</th><th scope="col">Information available at inference</th><th scope="col">HMMT success</th></tr></thead><tbody>
+<tr><td>Randomly choose one pure student at inference, 80:20</td><td>Teacher proportions</td><td>65.45%</td></tr>
+<tr><td>Mix training answers 80:20, then use one student</td><td>The test question</td><td><strong>69.31%</strong></td></tr>
+<tr><td>Choose one pure student for each question</td><td>Both students’ scores on the other half of that question’s repeats</td><td>69.34%</td></tr>
+</tbody></table></div>
+<p>The mixed student scored 3.85 points above random routing and within 0.03 points of routing by prior attempts. At inference it needed only the question. <a class="appendix-cite" href="#app-mix">Appendix A</a></p>
+</details>
+<details><summary>What changes in validation loss and student responses?</summary>
+<p>Compared with V4Pro alone, the 80:20 mix yielded lower endpoint loss on three of four shared validation sets. On 179 GPQA questions with annotations for both students, the mixed student made 1.13 fewer unsupported jumps per response and solved the same number of questions. Figure 11 and Table 8 report this comparison. <a class="appendix-cite" href="#app-loss">Appendix E</a></p>
+</details>
+
+<h3 id="sub-2-2">2.2 Two routes to the same proof</h3>
+<p>Similar teacher proportions can hide different reasoning. Consider <i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0 for an integer <i>n</i> &gt; 1. Both teachers use monotonicity to prove that <i>x</i> = 1 is the unique positive root. <strong>Both score 0.90 for method fit.</strong> V4Pro goes straight to monotonicity. OSS first considers several positive roots, tests numerical examples and abandons the conjecture.</p>
+<figure id="fig-2"><div data-paper-plot="paths"></div><img src="assets/figures/en/figure-2.png" alt="Four stages of the V4Pro and OSS solutions to the same positive-root problem." width="2112" height="620" decoding="async"><figcaption><strong>Figure 2.</strong> The V4Pro proof has 33 annotated steps and the OSS proof has 145. The two paths converge on a monotonicity argument. <a class="appendix-cite" href="#app-quality">Appendix B</a></figcaption></figure>
+<p>Substitution can probe a conjecture or verify a candidate root. Following the distinction between operations and information flow in Kong et al. <a class="year" href="#ref-kong">(2026)</a>, we annotate each step with its <strong>skill, state and route (SSR)</strong>. <a class="appendix-cite" href="#app-coverage">Appendix C</a></p>
+<details><summary>How do we label the substitution of 1?</summary>
+<p>For example, a step substitutes <i>x</i> = 1 into the original equation and computes 1 − <i>n</i> + <i>n</i> − 1 = 0, establishing that the candidate is a root.</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 2. SSR annotation of a root-finding step</caption><thead><tr><th scope="col">Dimension</th><th scope="col">What it records</th><th scope="col">Root example</th></tr></thead><tbody>
+<tr><td>Skill</td><td>What operation is performed?</td><td>Substitution verifies the candidate.</td></tr>
+<tr><td>State</td><td>What has been established before and after the step?</td><td>The response starts with an unverified candidate and confirms that it is a root. Uniqueness remains open.</td></tr>
+<tr><td>Route</td><td>Which earlier information does the step use, and how does it continue the reasoning?</td><td>It combines the candidate with the original equation and proceeds along the current branch.</td></tr>
+</tbody></table></div>
+</details>
+
+<h3 id="sub-2-3">2.3 How much variation in state entropy comes from the question and the teacher?</h3>
+<p>OSS spent more steps testing a conjecture on this question. How much does that tendency vary across questions? We label the state after each step, such as a hypothesis, a pending check, an established result or a conflict. <strong>State entropy</strong> summarizes the distribution of these labels in one response. It falls as the labels concentrate in fewer categories.</p>
+
+<details><summary>How can eight steps give zero or one bit?</summary>
+
+<p>Suppose a response has eight labeled steps. If all eight have the same state, the label of a randomly drawn step is certain and entropy is zero bits. If four are hypothetical and four are established, the two labels are equally likely and entropy is one bit. Reordering the steps leaves both proportions unchanged. With category shares <i>p</i><sub>s</sub>, <math aria-label="H equals minus the sum of p sub s times log base two of p sub s over positive p sub s"><mi>H</mi><mo>=</mo><mo>−</mo><munder><mo>∑</mo><mrow><mi>s</mi><mo>:</mo><msub><mi>p</mi><mi>s</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></munder><msub><mi>p</mi><mi>s</mi></msub><msub><mi>log</mi><mn>2</mn></msub><msub><mi>p</mi><mi>s</mi></msub></math>.</p>
+
+</details>
+<figure id="fig-3"><div data-paper-plot="entropy"></div><img src="assets/figures/en/figure-3.png" alt="Eight-step examples of epistemic-state entropy and a decomposition across question, teacher, and residual." width="2112" height="631" decoding="async"><figcaption><strong>Figure 3.</strong> The examples use eight steps each. The decomposition uses one V4Pro response and one OSS response for each of 265,562 mathematics questions. Their mean entropies are 0.441 and 0.628 bits, respectively. <a class="appendix-cite" href="#app-coverage">Appendix C</a></figcaption></figure>
+<p>Across 265,562 math questions with complete annotations for both teachers, differences between question means account for <strong>79.17%</strong> of the variance in state entropy. The two teacher means account for <strong>3.05%</strong>, with 17.78% left for interactions and residual variation. On this measure, the question explains more variation than teacher identity. We therefore compare responses within each question.</p>
+
+<h2 id="sec-3">3. Does rubric selection improve the training set?</h2>
+<h3 id="sub-3-1">3.1 Do higher-rated responses lead to better student performance?</h3>
+<p>Just et al. <a class="year" href="#ref-just">(2026)</a> found that local step scores and whole-response likelihood select different examples. For each question, our rubric assesses whether the method fits the problem, whether the solution identifies the key insight and whether the derivation skips steps. We keep the highest-scoring response in full.</p>
+<p>Across roughly 382,000 math questions, rubric selection raised mean method fit from 0.9431 to 0.9501 relative to a random 80:20 mix. The share of responses with no annotated errors rose from <strong>75.98% to 80.81%</strong> (Figure 4).</p>
+<figure id="fig-4"><img src="assets/figures/en/figure-4.png" alt="Per-question quality selection improves response-label metrics, with paired intervals for held-out student scores." width="2112" height="684" decoding="async"><figcaption><strong>Figure 4.</strong> Left, response quality in the two math training sets. Right, student score differences (rubric minus random mix) with 95% paired bootstrap intervals over questions.</figcaption></figure>
+<p>Starting from the same checkpoint, the rubric and random-mix students scored 67.99% and 69.41% on HMMT and 71.21% and 72.73% on GPQA. Higher ratings for the teachers’ responses did not translate into higher student scores on either benchmark. To understand the discrepancy, we looked at the student’s own reasoning. <a class="appendix-cite" href="#app-quality">Appendix B</a></p>
+
+<h3 id="sub-3-2">3.2 What does the student check when it gets a problem wrong?</h3>
+<p>The student trained on rubric-selected responses made 32 attempts on each of 33 HMMT questions. Of these, 718 were correct and 338 were incorrect. The median incorrect attempt was <strong>2.99 times as long</strong> as the median correct one. An answer marker such as “the answer is” appeared in the first half of 55.33% of incorrect attempts (187) and 25.63% of correct attempts (184).</p>
+<p>Did the student check its work more often in longer attempts? We counted expressions such as <i>check</i> and <i>verify</i> throughout each trace. Incorrect attempts contained more of these markers, spread over much longer traces. The median number of markers per 1,000 characters was 0.738 in correct attempts and 0.445 in incorrect ones (Figure 5).</p>
+<figure class="paired-panels" id="fig-5">
+  <img data-panel="a" src="assets/figures/en/hmmt-checks-a.png" alt="Incorrect attempts were 2.99 times as long and had a median of 81 check markers versus 49 for correct attempts." width="1055" height="739" decoding="async">
+  <img data-panel="b" src="assets/figures/en/hmmt-checks-b.png" alt="Correct attempts had higher median check-marker density on 21 questions and lower density on five." width="1055" height="739" decoding="async">
+  <figcaption><strong>Figure 5.</strong> The same student made 1,056 HMMT attempts. Panel (a) shows three medians and the share with an answer marker in the first half. Each dot in (b) shows one question’s difference in median check-marker density, correct minus incorrect.</figcaption>
+</figure>
+<p>Could harder questions simply elicit longer, less accurate solutions? We compared attempts on the same question. Of the 26 questions the student sometimes solved and sometimes missed, <strong>80.77% (21)</strong> had a higher median marker density in correct attempts. Yet “let me check” can introduce a recalculation or a test of the underlying assumption. How do those two checks differ in practice? <a class="appendix-cite" href="#app-quality">Appendix B</a></p>
+<details id="counting-case"><summary>Why did one attempt stop at 126 while another reached 252?</summary>
+<p>Two attempts by the same student reached 126 along the way. The problem asks how many subsets of the positive divisors of 10<sup>9</sup> satisfy two conditions. Each subset must contain exactly one member of every complementary pair <i>d</i> and 10<sup>9</sup>/<i>d</i>. Including a number also requires including all its positive divisors.</p>
+<p>Place each divisor 2<sup><i>i</i></sup>5<sup><i>j</i></sup> in row <i>i</i>, column <i>j</i> of a 10 × 10 grid, starting at zero. Selected cells fill each row from the left. Row lengths never increase from top to bottom. Pair the first row with the last, the second with the next to last, and so on. Each pair contains ten selected cells. The first five rows therefore have at least five cells each, and their lengths determine the rest.</p>
+<div class="counting-example"><img src="assets/figures/en/counting-boundary.svg" width="158" height="140" alt="A valid selection with row lengths 10, 8, 7, 6, 5, 5, 4, 3, 2 and 0."><p>One attempt restricted the first five lengths to 5 through 9. Choosing five lengths with repetition and sorting them in descending order gave <strong>C(9, 5) = 126</strong>. The other attempt revisited the range. A full first row is valid if the last row is empty. With six possible lengths, 5 through 10, the count becomes <strong>C(10, 5) = 252</strong>.</p></div>
+<p>Repeating the calculation preserved the original count. Questioning the assumption that a row could contain at most nine cells uncovered the missing cases.</p>
+</details>
+<p>Repeating a calculation rarely reveals a possibility the student overlooked. The root problem in Section 2 illustrates a different approach. One teacher explicitly considers a second positive root and uses the conditions of the problem to rule it out. Our hypothesis is that <strong>seeing a teacher test and revise a conjecture may help students catch omissions in their own reasoning.</strong></p>
+<p>Relative to random mixing, the mean share of hypothesis steps in math responses fell from 5.49% to 4.85% under rubric selection. The share of backtracking steps fell from 0.61% to 0.50%. Could we preserve sound reasoning while showing the student this kind of exploration on more questions?</p>
+
+<h2 id="sec-4">4. Adding exploration while preserving sound reasoning</h2>
+<h3 id="sub-4-1">4.1 How much exploration do we gain among traces with no flagged errors?</h3>
+<p>The teachers had complementary strengths. On the 99.92% of questions (419,947) with step annotations for all three teachers, V4Pro had more responses with no flagged errors than OSS (80.01% vs. 62.96%). OSS devoted a larger mean share of steps to hypotheses (6.90% vs. 5.36%). We therefore started with V4Pro responses and looked for OSS alternatives that demonstrated exploration on the same questions.</p>
+<p>The student’s check markers drew our attention to how it tests a conjecture. In the training data, we identified exploration through annotated hypothesis and backtracking steps in the teachers’ responses (Figure 6). We required OSS responses to have no flagged errors and gave first priority to those with at least two hypothesis steps, then to those with at least one backtracking step. Within each tier we ranked candidates by the difference in composite scores, Δ<i>S</i> = <i>S</i><sub>OSS</sub> − <i>S</i><sub>V4Pro</sub>, largest first. Each replacement kept the entire response.</p>
+<figure id="fig-6"><img src="assets/figures/en/figure-5.png" alt="Rules for same-question substitution and annotated process changes in the mathematics selection." width="2112" height="700" decoding="async"><figcaption><strong>Figure 6.</strong> Same-question replacement rule and step annotations for the 382,025 math questions labeled under both selections.</figcaption></figure>
+<p>Compared with rubric selection, the mean share of hypothesis steps rose from 4.85% to 6.08% and backtracking from 0.50% to 0.61%. How widely were these steps distributed? Across the 382,025 math questions with annotations for all three selections, the share meeting both the error and exploration criteria was 17.67% for random mixing, 18.32% for the rubric and 31.89% after prioritizing exploration (Figure 7).</p>
+<p>We then held the error label fixed. On 79.67% of these questions (304,358), both the rubric and exploration rules selected responses with no flagged errors. Within this subset, the share meeting the exploration criterion rose from <strong>22.47% (68,379) to 37.66% (114,625)</strong>. The new selection met the same error standard while illustrating exploration on a net 46,246 more questions. <a class="appendix-cite" href="#app-quality">Appendix B</a></p>
+<figure class="paired-panels" id="fig-7">
+  <img data-panel="a" src="assets/figures/en/exploration-a.png" alt="The shares meeting both criteria were 17.67% for random mixing, 18.32% for the rubric and 31.89% for exploration." width="1055" height="739" decoding="async">
+  <img data-panel="b" src="assets/figures/en/exploration-b.png" alt="With no flagged errors under either rule, the number of questions meeting the exploration criterion rose from 68,379 to 114,625." width="1055" height="739" decoding="async">
+  <figcaption><strong>Figure 7.</strong> Panel (a) shows the share meeting both criteria. Panel (b) restricts the comparison to questions with no flagged errors under either rule. Of these, 47,287 newly met the exploration criterion and 1,041 no longer met it.</figcaption>
+</figure>
+<h3 id="sub-4-2">4.2 Does prioritizing exploration help at a fixed teacher mix?</h3>
+<p>Rubric selection in Section 3 changes the teacher mix. To isolate which questions receive OSS responses, we introduced a separate baseline that ranks questions by the composite score gap Δ<i>S</i> alone. Both rules in the first two rows of Table 3 assign 20.00% of math questions (76,466 of 382,333) to OSS. They agree on <strong>46.27% of those assignments (35,379)</strong>.</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 3. Reported student scores. Rows 1–2 fix the math teacher mix. Rows 2–3 fix the math responses and reselect STEM responses.</caption><thead><tr><th scope="col">Response selection</th><th scope="col">IMO</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead><tbody>
+<tr><td>Math · Score gap only (20% OSS)</td><td>68.00%</td><td>69.41%</td><td>72.22%</td></tr>
+<tr><td>Math · Reliable exploration (20% OSS)</td><td>66.00%</td><td>71.03%</td><td>72.22%</td></tr>
+<tr><td>Same math responses + exploration in STEM</td><td>67.75%</td><td>71.03%</td><td>74.75%</td></tr>
+</tbody></table></div>
+<p>From the same checkpoint, prioritizing exploration raised HMMT from 69.41% under score-gap selection to <strong>71.03% (+1.62 percentage points)</strong>. GPQA stayed at 72.22% and IMO moved from 68.00% to 66.00%. At this fixed teacher mix, the gain was concentrated on HMMT.</p>
+<p>We then kept all 382,333 math responses and applied the exploration rule to STEM. HMMT stayed at 71.03%. GPQA rose from 72.22% to 74.75%, a net gain of five correct answers on 198 questions. This comparison changes both the STEM teacher mix and the responses assigned to individual questions. <a class="appendix-cite" href="#app-quality">Appendix B</a></p>
+<details><summary>What changes in validation loss when we reselect STEM responses?</summary>
+<p>With math responses fixed, training ended at updates 146 and 148. With thinking enabled, math validation loss moved from 0.47618 to 0.47588 and STEM from 0.61364 to 0.61160. On the standard STEM validation set, loss moved from 0.46160 to 0.46401. <a class="appendix-cite" href="#app-loss">Appendix E</a></p>
+</details>
+
+<p>Recall that the same check marker in Section 3 can signal a recalculation or a test of an assumption. To understand what students see repeatedly during training, we need to identify what each step tests and trace that reasoning move across questions.</p>
+
+<h2 id="sec-5">5. How does rubric selection change coverage across questions?</h2>
+<p>We return to the rubric and random 80:20 selections from Section 3. They disagree on 30.24% of the questions (127,104 of 420,273). We analyze 56.48% of those disagreements (71,792 response pairs).</p>
+<p>Fu et al. <a class="year" href="#ref-fu">(2026)</a> studied which reasoning states repeated sampling on one problem can reach. In offline SFT we retain one trace per question. How many different questions illustrate the same well-supported move?</p>
+<p>We distinguish these patterns using the SSR annotations from Section 2. A pattern combines the skill, the state before the step and the route it follows. A supported step uses valid operations and dependencies and helps advance, confirm, recover or complete the reasoning. For <strong>cross-question coverage</strong>, each question counts once per supported pattern, however often it recurs within the response. <a class="appendix-cite" href="#app-coverage">Appendix C</a></p>
+<figure id="fig-8"><div data-paper-plot="coverage"></div><img src="assets/figures/en/figure-6.png" alt="Quality scoring has a higher supported-step share, while random mixing demonstrates more patterns on at least twenty questions." width="2112" height="717" decoding="async"><figcaption><strong>Figure 8.</strong> Across 71,792 pairs, rubric selection has a higher mean share of supported steps (87.58% vs. 81.89%). Random mixing covers more patterns on at least 20 questions (2,251 vs. 1,797).</figcaption></figure>
+<p>The 25.26% increase (454 additional patterns on balance) comes mainly from patterns that were rare under rubric selection. Of 2,255 patterns reaching the 20-question threshold in either set, 20.31% (458) crossed it only in the random mix. All 458 also occurred in the rubric set, on 1–19 questions each. Just 0.18% (4) crossed it only under rubric selection. <a class="appendix-cite" href="#app-coverage">Appendix C</a></p>
+<p>The random mix also contains more supported steps. We matched their count within each pair, retaining 2,124,245 steps per set. Over 32 draws, random mixing still covered <strong>8.81% more patterns on average (146.4)</strong>. The same number of steps can illustrate a move across more distinct questions. We sampled steps for analysis and trained on complete responses. <a class="appendix-cite" href="#app-coverage">Appendix C</a></p>
+<details><summary>How often do the selected responses encounter an impasse?</summary>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 5. Blocked states and recovery steps in selected responses</caption><thead><tr><th scope="col">Behavior on questions with different selected responses</th><th scope="col">Quality scoring</th><th scope="col">Random mixing</th></tr></thead><tbody>
+<tr><td>Questions with at least one blocked or conflicting state</td><td>15.04% (10,794 / 71,792)</td><td>24.94% (17,904 / 71,792)</td></tr>
+<tr><td>Among the 7,640 pairs where both responses get stuck, share of blocked steps with feedback and recovery or progress</td><td>28.30%</td><td>28.09%</td></tr>
+</tbody></table></div>
+<p>The random mix exposed the student to an impasse on 9.90 percentage points more questions (7,110 of 71,792). On the 7,640 questions where both responses encountered an impasse, the rates of recovery or progress after feedback were similar. The main difference was how often the training set illustrated that situation. <a class="appendix-cite" href="#app-coverage">Appendix C</a></p>
+</details>
+
+<h2 id="sec-6">6. Can pattern diversity guide response selection?</h2>
+<p>Section 5 fixed a pattern and counted questions. For selection, we fix a question and compare the distribution of patterns within each response. One proof may repeatedly apply the same operation. Another alternates between deduction, testing a conjecture and revisiting conditions. It can be more diverse even if all three moves are common in the training set.</p>
+<p>In a separate training experiment, we compute the normalized entropy of raw SSR patterns within each response and select the higher-entropy response per question. This score uses only the pattern frequencies in that response. With no teacher quota, the rule selects OSS for 36.85% of annotated questions. Table 6 compares it with two rules that also consider step quality.</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 6. Training-set composition and A3B scores by selection rule</caption><thead><tr><th scope="col">A3B selection objective</th><th scope="col">OSS share</th><th scope="col">Normalized raw SSR entropy</th><th scope="col">Strictly valid steps</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead><tbody>
+<tr><td>Prioritize pattern diversity</td><td>36.85%</td><td><strong>0.5881</strong></td><td>85.49%</td><td><strong>72.35%</strong></td><td><strong>76.26%</strong></td></tr>
+<tr><td>Balance coverage, valid steps, and low redundancy</td><td>38.11%</td><td>0.5648</td><td><strong>90.77%</strong></td><td>70.45%</td><td>74.75%</td></tr>
+<tr><td>Require valid steps and exploration before selecting for coverage</td><td>22.38%</td><td>0.5667</td><td>89.01%</td><td>70.83%</td><td>71.72%</td></tr>
+</tbody></table></div>
+<p>All recipes train on roughly 420,000 questions. The training-data columns cover the 98.30% of questions with complete labels for both teachers (413,146 of 420,273). <a class="appendix-cite" href="#app-training">Appendix D</a></p>
+<p>For the comparison with random 80:20 mixing, both students started from the same checkpoint and used the same seed, optimizer and learning rate schedule for 153 updates. <a class="appendix-cite" href="#app-training">Appendix D</a></p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 7. Paired scores for diversity-first selection and random mixing</caption><thead><tr><th scope="col">Held-out evaluation, matched start and update budget</th><th scope="col">Random 80:20</th><th scope="col">Diversity first</th><th scope="col">Paired difference, percentage points [95% interval]</th></tr></thead><tbody>
+<tr><td>HMMT, 33 questions × 32 repeats</td><td>69.41%</td><td><strong>72.35%</strong></td><td><strong>+2.94 [1.14, 5.11]</strong></td></tr>
+<tr><td>GPQA, 198 questions</td><td>72.73%</td><td>76.26%</td><td>+3.54 [−2.02, 9.09]</td></tr>
+<tr><td>IMO, 400 questions</td><td>70.50%</td><td>67.50%</td><td>−3.00 [−7.25, 1.25]</td></tr>
+</tbody></table></div>
+<figure id="fig-9"><img src="assets/figures/en/figure-7.png" alt="Paired score differences for diversity-first selection versus random mixing on HMMT, GPQA, and IMO." width="2112" height="689" decoding="async"><figcaption><strong>Figure 9.</strong> Student score differences for diversity-first selection relative to random 80:20 mixing. Lines show 95% paired bootstrap intervals over evaluation questions.</figcaption></figure>
+<p>The diversity-first student scored <strong>72.35% on HMMT, up 2.94 points</strong> from 69.41%. Over 32 attempts per question, it solved 45.5% of questions (15 of 33) more often and 9.1% (3) less often, tying on the rest. The differences on GPQA and IMO were +3.54 and −3.00 points. Within-response diversity was useful for selecting traces in the HMMT comparison. <a class="appendix-cite" href="#app-training">Appendix D</a></p>
+
+<details id="sub-6-1"><summary>What if the teacher shares are closer?</summary>
+<p>OSS accounts for 38.11% of responses under the quality–coverage balance rule and 36.85% under diversity-first selection. The latter scored 1.89 points higher on HMMT (95% paired interval −0.09 to 4.07). The runs lasted 170 and 153 updates, respectively. <a class="appendix-cite" href="#app-training">Appendix D</a></p>
+</details>
+<details><summary>Are diverse traces easier to fit?</summary>
+<p>Over 153 updates, training loss averaged 0.6096 for diversity-first selection and 0.5802 for the random mix. The diversity-first student scored higher on HMMT while finding its own training responses harder to predict. <a class="appendix-cite" href="#app-loss">Appendix E</a></p>
+</details>
+<p>These rules changed both the traces and the teacher mix. In the next study we narrow the choice to multiple responses from the same teacher on the same question.</p>
+
+<h2 id="sec-7">7. Selecting STEM traces with the teacher held fixed</h2>
+<p>We evaluate an A26B Flash student on GPQA and FrontierScience Olympiad (FS-O). We first pair 9,948 correct responses from V4.1 Flash and GLM53 on 4,974 questions. An expanded pool of 43,246 correct responses to 5,132 questions supports a second comparison within teachers. <a class="appendix-cite" href="#app-transfer">Appendix F</a></p>
+<h3 id="teacher-roles">7.1 Do similar replacement rates yield similar traces?</h3>
+<p>Starting with Flash, we accept every GLM53 alternative with no annotated errors. Without a quota, this replaces 20.83% of responses (1,036 of 4,974). Of these, 30.79% (319) contain multiple hypothesis steps and 2.99% (31) qualify through backtracking. The remaining 66.22% (686) meet the error criterion alone. Once again the replacement rate is close to one fifth, but most replacements lack the exploration signals used in math. <a class="appendix-cite" href="#app-transfer">Appendix F</a></p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 9. A26B scores by STEM response-selection rule after six epochs</caption><thead><tr><th scope="col">A26B selection recipe, six epochs</th><th scope="col">How answers are chosen</th><th scope="col">Training questions</th><th scope="col">GPQA</th><th scope="col">FS-O</th></tr></thead><tbody>
+<tr><td>Pure Flash</td><td>Use Flash for every question</td><td>4,974</td><td>87.37%</td><td>64%</td></tr>
+<tr><td>Pure GLM53</td><td>Use GLM53 for every question</td><td>4,974</td><td>86.87%</td><td>66%</td></tr>
+<tr><td>Supplement Flash with GLM53</td><td>Replace Flash answers with GLM53 alternatives with zero annotated errors</td><td>4,974</td><td>87.54%</td><td>64%</td></tr>
+<tr><td>Supplement GLM53 with Flash</td><td>Reverse the roles of the base and supplementary teachers</td><td>4,974</td><td>84.85%</td><td>68%</td></tr>
+<tr><td>Filter for known defects first</td><td>Exclude candidates with known problematic reasoning patterns first</td><td>4,974</td><td>85.86%</td><td>64%</td></tr>
+<tr><td>Rank by unresolved defects</td><td>Group candidates by reasoning defects they leave unresolved</td><td>4,974</td><td>85.35%</td><td>63%</td></tr>
+<tr><td>Check whether steps support later reasoning in longer answers</td><td>For the longer half of original responses, check whether the alternative provides stronger support for later steps</td><td>5,132</td><td>86.87%</td><td>63%</td></tr>
+</tbody></table></div>
+<p>Reversing the teachers’ roles moves GPQA from 87.54% to 84.85% and FS-O from 64% to 68%. The two benchmarks favor different pairings. Both the teacher and the response can change here, so we next fix the teacher. <a class="appendix-cite" href="#app-transfer">Appendix F</a></p>
+<h3 id="same-teacher">7.2 Which trace from the same teacher?</h3>
+<p>In the expanded pool, the evidence-first rule favors responses that justify decisions and use intermediate results in later steps. It breaks close ties in favor of less common patterns. The recovery-first rule keeps the same teacher for each question and favors responses that return to productive reasoning after a detour. The two rules choose different traces on <strong>53.78% of questions (2,760 of 5,132)</strong>.</p>
+<p>Both responses have route labels for 36.49% of the replacements (1,007 of 2,760). Prioritizing recovery took the share of substantial detours without a return from 13.21% (133 responses) to 0%. Once a solution gets back on track, what did it learn from the detour?</p>
+<figure id="fig-10"><img src="assets/figures/en/figure-9.png" alt="Two responses by the same teacher take different routes to the same scaling law for a noodle breaking under its own weight." width="2112" height="620" decoding="async"><figcaption><strong>Figure 10.</strong> One response detours into speculation about the problem’s source, while the other returns sooner to the mechanics. Both derive the breaking condition from self-weight bending moment and section modulus and conclude that the critical length scales with the square root of diameter.</figcaption></figure>
+<p>In Figure 10, guessing the source of the problem supplied no information for computing the breaking condition. We trained each student for six epochs. Table 10 reports held-out scores and mean loss on each student’s own training text over updates 36–56.</p>
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 10. Same-question substitutions with the teacher held fixed</caption><thead><tr><th scope="col">A26B, same question and teacher</th><th scope="col">Prioritize derivation and evidence</th><th scope="col">Prioritize recovery after detours</th></tr></thead><tbody>
+<tr><td>Substantial deviation without a late return, on 1,007 replacements with labels on both sides</td><td>13.21%</td><td>0.00%</td></tr>
+<tr><td>Mean training loss over 21 shared updates</td><td>0.8597</td><td>0.8381</td></tr>
+<tr><td>GPQA accuracy</td><td>88.26%</td><td>86.87%</td></tr>
+<tr><td>FS-O accuracy</td><td>67.33%</td><td>60.00%</td></tr>
+</tbody></table></div>
+<p>The recovery-first student had lower training loss on 19 of 21 shared updates. The evidence-first student scored 88.26% on GPQA and 67.33% on FS-O, compared with 86.87% and 60.00% for recovery first. Even with the teacher fixed, the rules exposed students to different reasoning. The results motivate checking how earlier exploration informs a later decision as well as whether the solution returns to the task. <a class="appendix-cite" href="#app-transfer">Appendix F</a></p>
+
+<h2 id="sec-8">8. Discussion</h2>
+<p>Testing for a second positive root helps establish uniqueness. Revisiting a bound in the counting problem uncovers missing cases. Guessing where the noodle problem came from contributes nothing to the bending-moment calculation. <strong>To judge whether a detour is worth keeping, ask which step it helps the student test or revise.</strong></p>
+<p>When each question gets one response, we recommend screening for sound reasoning, then looking at the conditions students overlook in their own attempts. Favor alternatives that show how to test those conditions. Even at a fixed teacher mix, where we add exploration can change student performance.</p>
+<p>Across the selected set, we can check how often a reasoning move recurs on different questions. After matching supported step counts per question, 8.81% more patterns reached the 20-question threshold under random mixing than under rubric selection. In a separate training comparison, selecting for diversity within a response improved HMMT by 2.94 points over random mixing. Coverage helps audit the set. Within-response diversity helps choose between traces.</p>
+<p>Once the traces from multiple domains and teachers are fixed, how should one student learn from them? Should we train jointly from the first update, or let separate branches specialize before merging their weights?</p>
+</article>
+<section class="end-section study-appendix" aria-labelledby="appendix">
+<h2 id="appendix">Appendix. Experimental data</h2>
+<p>Expand a comparison to inspect its samples, measurements, and uncertainty. The accompanying CSV files contain the numbers behind the tables and figures.</p>
+<details id="app-mix">
+  <summary><span class="appendix-letter">A.</span> Teacher mixtures and inference routing</summary>
+  <p>Each training recipe used the same 420,273 questions (382,333 mathematics and 37,940 STEM), with one complete, final-answer-verified response per question. The tables vary the proportion of OSS responses, with V4Pro supplying the rest. In the separate single-teacher comparison, R1 scored 55.25% on IMO.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Five teacher mixtures">
+    <table>
+      <caption>Table A1. Student accuracy by OSS mixing ratio</caption>
+      <thead><tr><th scope="col">OSS share</th><th scope="col">HMMT</th><th scope="col">IMO</th><th scope="col">GPQA</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">0%</th><td>65.44%</td><td>68.00%</td><td>73.23%</td></tr>
+        <tr><th scope="row">20%</th><td>69.41%</td><td>70.50%</td><td>72.73%</td></tr>
+        <tr><th scope="row">50%</th><td>69.89%</td><td>65.75%</td><td>73.23%</td></tr>
+        <tr><th scope="row">80%</th><td>69.41%</td><td>64.75%</td><td>71.72%</td></tr>
+        <tr><th scope="row">100%</th><td>64.97%</td><td>62.00%</td><td>68.18%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>HMMT uses 33 original questions and 32 attempts per question for the mixed recipes and pure V4Pro. The pure OSS value uses the full evaluation aggregate. Relative to pure V4Pro, the 20% OSS mix gains +3.98 percentage points on HMMT (95% paired-question bootstrap interval [1.04, 7.39], with 51.5% better (17 questions), 18.2% worse (6), and 30.3% tied (10)). The GPQA difference on 198 questions is −0.51 points [−6.57, 5.56]. Each recipe was trained once.</p>
+  <figure class="appendix-plot"><div data-paper-plot="hmmt-items"></div><img src="assets/figures/en/appendix-hmmt.svg" width="600" height="198" alt="Each dot is one HMMT question. The mixed student improved on 17 questions, tied on 10, and declined on six."><figcaption>Each dot is one question. Its position shows how many more or fewer of the 32 attempts were correct after mixing. Select a dot to see both counts.</figcaption></figure>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="HMMT routing on shared attempts">
+    <table>
+      <caption>Table A2. Same-question routing on HMMT</caption>
+      <thead><tr><th scope="col">Recipe</th><th scope="col">Information used at inference</th><th scope="col">Success</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Random routing between pure students</th><td>V4Pro and OSS probabilities of 80% and 20%</td><td>65.45%</td></tr>
+        <tr><th scope="row">One student trained on the 80:20 mixture</th><td>Question alone</td><td>69.31%</td></tr>
+        <tr><th scope="row">Same-question routing between pure students</th><td>Success rates from the other half of the attempts on that question</td><td>69.34%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Same-question routing averages 20,000 random 15/16 splits with the halves swapped and equal weights on ties. The mixed student gains +3.85 points [1.06, 6.90] over random routing and differs by −0.03 points [−3.01, 2.96] from same-question routing. These contrasts use only the 31 attempts shared by both pure students and all three mixtures.</p>
+  <p class="data-files"><a href="assets/data/study-hmmt-questions.csv" download>Per-question HMMT counts (CSV)</a> · <a href="assets/data/study-hmmt-routing.csv" download>Routing comparisons (CSV)</a></p>
+</details>
+<details id="app-quality">
+  <summary><span class="appendix-letter">B.</span> Response quality, student attempts and exploration</summary>
+  <p>On the same equation <i>x</i><sup><i>n</i></sup> − <i>nx</i> + <i>n</i> − 1 = 0 for integer <i>n</i> &gt; 1, V4Pro enters a monotonicity argument early (33 annotated steps). OSS tests and withdraws a multiple-root conjecture before using monotonicity (145 steps). Both show that <i>x</i> = 1 is the unique positive root and score 0.90 out of 1 for method match.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Annotated mathematics response quality">
+    <table>
+      <caption>Table B1. Response quality and exploration in the mathematics selections</caption>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Random 80:20</th><th scope="col">Quality rubric</th><th scope="col">After adding reliable exploration</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Responses with zero annotated errors</th><td>75.98%</td><td>80.81%</td><td>81.91%</td></tr>
+        <tr><th scope="row">No flagged errors and (≥2 hypothesis steps or ≥1 backtrack)</th><td>17.67%</td><td>18.32%</td><td>31.89%</td></tr>
+        <tr><th scope="row">Mean method match</th><td>0.9431</td><td>0.9501</td><td>0.9446</td></tr>
+        <tr><th scope="row">Mean share of hypothesis steps</th><td>5.49%</td><td>4.85%</td><td>6.08%</td></tr>
+        <tr><th scope="row">Mean share of backtracking steps</th><td>0.61%</td><td>0.50%</td><td>0.61%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The response profiles use 382,026 labeled mathematics responses for random mixing, 382,025 for the rubric, and 382,026 after adding exploration. Row 2 of Table B1 and Figure 7a use the 382,025 math questions with annotations under all three rules. Separately, among 419,947 questions with labels for V4Pro, OSS, and R1, 80.01% of V4Pro and 62.96% of OSS responses have zero annotated errors, and hypothesis steps account for 5.36% and 6.90%, respectively.</p>
+  <p>With training starts aligned, rubric selection and the random mix scored 67.99% and 69.41% on HMMT, a paired difference of −1.42 percentage points [−3.60, 0.57]. On GPQA they scored 71.21% and 72.73%, a difference of −1.52 points [−7.07, 3.54]. The 95% intervals resample the original questions in pairs.</p>
+  <p><strong>Check markers in the student’s attempts.</strong> We counted expressions such as <i>check</i>, <i>verify</i> and <i>confirm</i>, including variants, per 1,000 characters of each reasoning trace. Answer markers include <i>answer is</i>, <i>final answer</i> and boxed answers, which can refer to intermediate results. Figure 5 measures language associated with checking. To see whether a check corrects an error, we examine the derivation itself.</p>
+  <p>On 26 of 33 questions, the student produced both correct and incorrect attempts. Figure 5b compares their median marker densities within each question. Requiring the longer attempt to be at most 1.1 times the length of the shorter one yielded 386 correct–incorrect pairs. An attempt can appear in multiple pairs. Averaging the paired density differences within each question, correct attempts had higher density on 65.38% of questions (17 of 26).</p>
+<p>Teacher comparisons depend on the pair. Li et al. <a class="year" href="#ref-li">(2026)</a> observed less branching in OSS than in R1. In the root example, OSS explores longer than V4Pro.</p>
+  <p>The exploration rule first screens for zero annotated errors in the OSS candidate, prioritizes at least two hypothesis steps and then backtracking, and ranks within each tier by the OSS–V4Pro composite score difference for that question. The eligible share is 20.5% in mathematics (78,290 of 382,025) and 24.0% in STEM (9,115 of 37,922) among questions with the required labels.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Exploration results on held-out evaluations">
+    <table>
+      <caption>Table B2. Student scores by scope of exploratory substitutions</caption>
+      <thead><tr><th scope="col">Recipe</th><th scope="col">IMO</th><th scope="col">HMMT</th><th scope="col">GPQA</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Rank math questions by composite score gap</th><td>68.00%</td><td>69.41%</td><td>72.22%</td></tr>
+        <tr><th scope="row">Add reliable exploration in mathematics</th><td>66.00%</td><td>71.03%</td><td>72.22%</td></tr>
+        <tr><th scope="row">Add reliable exploration in mathematics and STEM</th><td>67.75%</td><td>71.03%</td><td>74.75%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The first two recipes each use OSS on 20.00% of the mathematics questions (76,466 of 382,333), with 46.27% overlap in the OSS allocations (35,379 of 76,466). The last two keep all 382,333 mathematics responses fixed. Of 37,940 STEM responses, 21.66% (8,219) switch to OSS and 8.51% (3,228) return to V4Pro. On GPQA, 9.60% (19 questions) become correct, 7.07% (14) become incorrect, and 83.33% (165) are unchanged, giving +2.53 percentage points [−3.03, 8.08] across 198 questions.</p>
+  <p>A separate difficulty-targeted recipe, also at roughly 20% OSS in mathematics, shifts the IMO result from 14 to 20 correct on hard and frontier questions, from 98.5% to 92.6% on easy questions, and from 67.75% to 68.00% overall. Existing models’ performance defines the difficulty strata. This recipe also relaxes the process-error restriction and increases trace lengths.</p>
+  <p><strong>Math selection and student reevaluation.</strong> Of the 76,466 selected OSS math responses, 96.14% (73,517) contained at least two hypothesis steps. The remaining 3.86% (2,949) contained a backtrack. The 304,358 questions in Figure 7b include cases where both rules kept the same response. Both selections met the exploration criterion on 67,338 questions and neither did on 188,692.</p>
+  <p>To revisit the student in Section 3, we compared rubric selection with adding exploration in math on the same evaluation questions. The students solved 718 and 750 of 1,056 attempts, respectively (+3.03 percentage points). The exploration student solved 48.48% of questions (16) more often and 24.24% (8) less often, tying on 27.27% (9). The teacher proportions also changed in this comparison. Mean check-marker density across 32 attempts rose on 72.73% of questions (24 of 33) with exploration. Of these 24 questions, the student solved 12 more often, six equally often and six less often.</p>
+  <p>The first two rows of Tables 3 and B2 instead hold math teacher shares fixed and compare against score-gap selection. Both tables use the original evaluation summaries, which report 71.03% on HMMT for exploration in math. The attempt records above give 71.02% (750 of 1,056).</p>
+  <p class="data-files"><a href="assets/data/study-response-quality.csv" download>Response quality by selection (CSV)</a> · <a href="assets/data/study-hmmt-checks.csv" download>HMMT attempts and check markers by question (CSV)</a> · <a href="assets/data/study-exploration-pairs.csv" download>Exploration by selection (CSV)</a></p>
+</details>
+<details id="app-coverage">
+  <summary><span class="appendix-letter">C.</span> Reasoning states, supported patterns, and obstacles</summary>
+  <p>State records what the response treats as established before and after the step. Skill records the operation. Route records its information dependencies and whether it continues or revises the current line of reasoning. Substituting <i>x</i> = 1, for example, uses the candidate and the original equation to confirm a root while leaving uniqueness open.</p>
+  <p>Epistemic-state entropy uses the within-response distribution over established, hypothetical, awaiting-confirmation, and conflicting labels. On 265,562 mathematics questions with one response from each teacher, mean entropy is 0.441 bits for V4Pro and 0.628 for OSS. Of the total squared deviation across 531,124 entropy values, 79.17% is between questions, 3.05% is between teacher means, and 17.78% is interaction and residual variation. The last component includes response and annotation variation.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="SSR patterns across distinct questions">
+    <table>
+      <caption>Table C1. Reasoning pattern coverage by question threshold</caption>
+      <thead><tr><th scope="col">Steps used</th><th scope="col">Minimum questions</th><th scope="col">Quality rubric</th><th scope="col">Random mix</th><th scope="col">Mix minus rubric</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">All supported steps</th><td>20</td><td>1,797</td><td>2,251</td><td>+454</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>5</td><td>2,782.1</td><td>2,954.4</td><td>+172.3</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>20</td><td>1,661.6</td><td>1,807.9</td><td>+146.4</td></tr>
+        <tr><th scope="row">Matched-step mean</th><td>50</td><td>1,143.8</td><td>1,247.5</td><td>+103.7</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A pattern combines the state before the step, its skill, and its route. A strictly supported step is helpful or necessary, uses a valid operation and dependencies, and advances, confirms, recovers, or closes the reasoning. A pattern contributes at most once per question. The frozen analysis includes 80.69% of the targeted pairs across the selected shards (71,792 of 88,977). The strictly supported step share is 87.58% for rubric scoring and 81.89% for random mixing, weighting questions equally. For the matched-step means, each of 32 draws keeps the smaller supported-step count of each pair on both sides, sampling without replacement from the larger side. Each recipe retains 2,124,245 steps per draw. The 20-question gap ranges from 129 to 158 counts across draws.</p>
+<p>Of 2,255 patterns meeting the 20-question threshold in either set, the rubric set covered 79.69% (1,797) and the random mix 99.82% (2,251). Before matching, the rubric and random sets contained about 2.63 and 3.88 million supported steps, respectively. At thresholds of 5 and 50 questions, the random mix covered 6.19% (172.3) and 9.06% (103.7) more patterns after matching. Fu et al. <a class="year" href="#ref-fu">(2026)</a> report that on-policy sampling on one problem reached 71.5% of state clusters in their full-training reference.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Blocked states and subsequent progress">
+    <table>
+      <caption>Table C2. Exposure to blocked states by selection rule</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Quality rubric</th><th scope="col">Random mix</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Questions with at least one blocked or conflicting state</th><td>15.04% (10,794 / 71,792)</td><td>24.94% (17,904 / 71,792)</td></tr>
+        <tr><th scope="row">Blocked steps with feedback and recovery or progress, among 7,640 pairs where both responses get stuck</th><td>28.30%</td><td>28.09%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A separate question-weighted analysis uses 181,281 pairs. In the subset with different selections, the nominal 80:20 mix is 55.78% V4Pro and 44.22% OSS. Overall state entropy is 3.056 bits for the mix, 3.018 for pure V4Pro, and 2.981 for pure OSS. Within shared states, the mix’s skill entropy is 4.234 bits, between the two pure selections overall and slightly above both in STEM. These distributional quantities use the state and skill pattern categories, while the paired decomposition above uses within-response epistemic-state labels.</p>
+  <p><a href="#app-training">Appendix D</a> reports the student evaluations for within-response diversity selection.</p>
+  <p class="data-files"><a href="assets/data/study-pattern-coverage.csv" download>All 32 matched-step draws (CSV)</a></p>
+</details>
+<details id="app-training">
+<summary><span class="appendix-letter">D.</span> Training recipes, shared budget, and paired evaluations</summary>
+<p>Each A3B recipe retains one complete response per question from V4Pro and OSS. Diversity first favors higher normalized entropy over the raw State–Skill–Route patterns in a response, with no teacher quota. The quality–coverage balance favors coverage together with strictly valid steps and low structural redundancy. The validity-and-exploration recipe applies validity and exploration requirements before selecting for coverage. The random control mixes V4Pro and OSS responses at a target ratio of 80:20.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Selection profiles on 413,146 jointly labeled questions"><table><caption>Table D1. Training-set properties by selection rule</caption><thead><tr><th scope="col">Recipe</th><th scope="col">OSS share</th><th scope="col">Normalized raw SSR entropy</th><th scope="col">Strictly valid steps</th></tr></thead><tbody><tr><th scope="row">Diversity first</th><td>36.85%</td><td>0.5881</td><td>85.49%</td></tr><tr><th scope="row">Quality–coverage balance</th><td>38.11%</td><td>0.5648</td><td>90.77%</td></tr><tr><th scope="row">Validity and exploration first</th><td>22.38%</td><td>0.5667</td><td>89.01%</td></tr></tbody></table></div>
+<p>The profile uses questions for which both teachers have complete labels. The full training sets cover roughly 420,000 questions. Entropy here scores a response’s raw pattern distribution. The count of broadly supported patterns in the main text instead measures coverage across distinct questions.</p>
+<p>Diversity first and random 80:20 share the starting checkpoint, seed 48, Muon optimizer, learning-rate schedule (configured rate 0.00001), global batch size of 256, and sequence length of 131,072. Their 153 updates give each 5,133,828,096 sequence token positions. Of the 230 recorded launch parameters, the training-data location, optimizer error-log location, and intermediate checkpoint interval differ. This capacity is the product of batch size, sequence length, and updates. Trace length, packing, and the loss mask can change the number of supervised target tokens. The quality–coverage balance and validity-and-exploration runs share the initial checkpoint but record 170 and 151 updates, respectively.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Paired held-out evaluation"><table><caption>Table D2. Paired evaluation differences by selection rule</caption><thead><tr><th scope="col">Benchmark</th><th scope="col">Comparator</th><th scope="col">Questions × repeats</th><th scope="col">Diversity first</th><th scope="col">Comparator</th><th scope="col">Difference in percentage points [95% CI]</th><th scope="col">Improved / declined / tied</th></tr></thead><tbody><tr><th scope="row">HMMT</th><td>Random 80:20</td><td>33 × 32</td><td>72.35%</td><td>69.41%</td><td>+2.94 [1.14, 5.11]</td><td>15 / 3 / 15</td></tr><tr><th scope="row">HMMT</th><td>Quality–coverage balance</td><td>33 × 32</td><td>72.35%</td><td>70.45%</td><td>+1.89 [−0.09, 4.07]</td><td>14 / 10 / 9</td></tr><tr><th scope="row">GPQA</th><td>Random 80:20</td><td>198 × 1</td><td>76.26%</td><td>72.73%</td><td>+3.54 [−2.02, 9.09]</td><td>19 / 12 / 167</td></tr><tr><th scope="row">GPQA</th><td>Quality–coverage balance</td><td>198 × 1</td><td>76.26%</td><td>74.75%</td><td>+1.52 [−4.04, 7.07]</td><td>17 / 14 / 167</td></tr><tr><th scope="row">IMO</th><td>Random 80:20</td><td>400 × 1</td><td>67.50%</td><td>70.50%</td><td>−3.00 [−7.25, 1.25]</td><td>30 / 42 / 328</td></tr><tr><th scope="row">IMO</th><td>Quality–coverage balance</td><td>400 × 1</td><td>67.50%</td><td>66.50%</td><td>+1.00 [−3.50, 5.50]</td><td>42 / 38 / 320</td></tr></tbody></table></div>
+<p>Pairing uses the same questions in both arms. HMMT accuracy averages the 32 repeats per question before resampling the 33 questions. GPQA and IMO have one response per question. The intervals come from 50,000 paired question bootstrap draws. Improved, declined, and tied counts refer to the per-question accuracy difference.</p>
+<p class="data-files"><a href="assets/data/study-ssr-selection.csv" download>Selection profiles (CSV)</a> · <a href="assets/data/study-training-settings.csv" download>Recorded training settings (CSV)</a> · <a href="assets/data/study-ssr-paired-evaluation.csv" download>Paired evaluation counts and intervals (CSV)</a></p>
+</details>
+<details id="app-loss">
+<summary><span class="appendix-letter">E.</span> Training loss, shared validation loss, and student-response diagnostics</summary>
+<p>Over the same 153 updates, diversity first averages 0.6096 training language-model loss and random 80:20 averages 0.5802. These are predictions on each run’s own targets. The diversity-first and quality–coverage balance runs share four validation metrics, with recorded values only at update 1.</p>
+<p>Pure V4Pro and random 80:20 use the same four validation inputs, tokenizer, and evaluation settings. The mix has higher training loss on all 141 shared updates. Validation values below are from the two respective endpoints.</p>
+<figure id="fig-11"><img src="assets/figures/en/figure-8.png" alt="Training loss for pure V4Pro and random mixing, with endpoint differences on four shared validation sets." width="2112" height="745" decoding="async"><figcaption><strong>Figure 11.</strong> The left panel compares each student’s own training targets over their first 141 updates, with a five-step moving average. The right panel compares endpoint loss on identical validation sets and evaluation settings at step 153 for the mix and 141 for pure V4Pro. Negative differences favor the mixed student.</figcaption></figure>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Shared validation sets at recorded endpoints"><table><caption>Table E1. Validation loss for pure V4Pro and random mixing</caption><thead><tr><th scope="col">Validation set</th><th scope="col">Pure V4Pro (update 141)</th><th scope="col">Random 80:20 (update 153)</th><th scope="col">Second minus first</th></tr></thead><tbody><tr><th scope="row">Math validation</th><td>0.48687</td><td>0.48529</td><td>−0.00158</td></tr><tr><th scope="row">Math validation, thinking enabled</th><td>0.49105</td><td>0.47258</td><td>−0.01847</td></tr><tr><th scope="row">STEM validation</th><td>0.47733</td><td>0.46660</td><td>−0.01073</td></tr><tr><th scope="row">STEM validation, thinking enabled</th><td>0.61055</td><td>0.61228</td><td>+0.00173</td></tr></tbody></table></div>
+<p>The exploration-selection pair shares the four validation inputs and the same math training responses. The second run also reselects STEM answers. Endpoint losses use the recorded update for each recipe.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Shared validation sets at recorded endpoints"><table><caption>Table E2. Validation loss by scope of exploratory substitutions</caption><thead><tr><th scope="col">Validation set</th><th scope="col">Math-only exploration selection (update 146)</th><th scope="col">Math and STEM exploration selection (update 148)</th><th scope="col">Second minus first</th></tr></thead><tbody><tr><th scope="row">Math validation</th><td>0.48248</td><td>0.48186</td><td>−0.00062</td></tr><tr><th scope="row">Math validation, thinking enabled</th><td>0.47618</td><td>0.47588</td><td>−0.00030</td></tr><tr><th scope="row">STEM validation</th><td>0.46160</td><td>0.46401</td><td>+0.00241</td></tr><tr><th scope="row">STEM validation, thinking enabled</th><td>0.61364</td><td>0.61160</td><td>−0.00204</td></tr></tbody></table></div>
+<div id="sub-6-2">
+<div class="table-scroll" style="max-width:100%;overflow-x:auto" tabindex="0"><table><caption>Table 8. GPQA response characteristics under two training recipes</caption><thead><tr><th scope="col">Same 179 GPQA questions</th><th scope="col">Mixed minus pure V4Pro</th><th scope="col">Paired 95% interval</th></tr></thead><tbody>
+<tr><td>Unsupported jumps per response</td><td>−1.13 steps</td><td>[−1.62, −0.70] steps</td></tr>
+<tr><td>Final-answer accuracy</td><td>0.00 percentage points</td><td>[−7.26, 6.70] percentage points</td></tr>
+</tbody></table></div>
+</div>
+<p>The GPQA diagnostic compares annotated student outputs on the same 179 questions. Correctness is reported in percentage points, verification and unsupported jumps in steps per response, and rubric scores in their native units. The evaluated outcomes and differences are for this jointly annotated subset.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Student outputs on 179 shared GPQA questions"><table><caption>Table E3. Student response differences on 179 GPQA questions</caption><thead><tr><th scope="col">Measure</th><th scope="col">Unit</th><th scope="col">Random 80:20 minus pure V4Pro</th><th scope="col">Paired 95% interval</th></tr></thead><tbody><tr><th scope="row">Correctness</th><td>percentage points</td><td>0.00</td><td>[−7.26, 6.70]</td></tr><tr><th scope="row">Redundancy score</th><td>score points</td><td>−0.17</td><td>[−0.22, −0.12]</td></tr><tr><th scope="row">Method match score</th><td>score points</td><td>+0.02</td><td>[−0.02, 0.07]</td></tr><tr><th scope="row">Verification steps</th><td>steps per response</td><td>−0.21</td><td>[−0.46, 0.04]</td></tr><tr><th scope="row">Unsupported jumps</th><td>steps per response</td><td>−1.13</td><td>[−1.62, −0.70]</td></tr></tbody></table></div>
+<p class="data-files"><a href="assets/data/study-language-model-loss.csv" download>Training and validation loss by update (CSV)</a> · <a href="assets/data/study-student-gpqa-diagnostics.csv" download>Paired student diagnostics (CSV)</a></p>
+</details>
+<details id="app-transfer">
+  <summary><span class="appendix-letter">F.</span> STEM transfer across two candidate pools</summary>
+  <p>Both pools train an A26B Flash student. The first pool pairs V4.1 Flash and GLM53 answers. The expanded pool also includes answers from V4Pro and K3. Each run keeps one complete, final-answer-verified response per training question. Evaluations average each question’s available repeats, then weight the 198 GPQA questions and 100 FrontierScience Olympiad (FS-O) questions equally within their respective benchmarks.</p>
+<p>The number of repeats varies across runs. For example, the three GPQA scores for supplementing Flash with GLM53 are 89.90%, 83.84%, and 88.89%. </p>
+  <p>The paired-teacher pool has 4,974 shared questions and 9,948 correct candidates, one from each teacher per question. Starting from Flash, the supplement accepts every zero-error GLM53 alternative, 20.83% of the pool (1,036 of 4,974), without a teacher quota. The priority tiers contain 30.79% with multiple hypothesis steps (319 responses), 2.99% that qualify through backtracking (31), and 66.22% other zero-error responses (686).</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="STEM response selection and training pool sizes">
+    <table>
+      <caption>Table F1. STEM response-selection comparisons for A26B</caption>
+      <thead><tr><th scope="col">Response selection</th><th scope="col">Training questions</th><th scope="col">GPQA</th><th scope="col">FS-O</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Flash only</th><td>4,974</td><td>87.37%</td><td>64%</td></tr>
+        <tr><th scope="row">GLM53 only</th><td>4,974</td><td>86.87%</td><td>66%</td></tr>
+        <tr><th scope="row">Flash with zero-error GLM53 alternatives</th><td>4,974</td><td>87.54%</td><td>64%</td></tr>
+        <tr><th scope="row">GLM53 with Flash supplements</th><td>4,974</td><td>84.85%</td><td>68%</td></tr>
+        <tr><th scope="row">Filter candidates for known reasoning defects first</th><td>4,974</td><td>85.86%</td><td>64%</td></tr>
+        <tr><th scope="row">Rank by unresolved reasoning defects</th><td>4,974</td><td>85.35%</td><td>63%</td></tr>
+        <tr><th scope="row">Review support for later steps in the longer half of original responses</th><td>5,132</td><td>86.87%</td><td>63%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>For the Flash-with-GLM53 selection, the three GPQA repeats scored 89.90%, 83.84%, and 88.89%. The expanded pool has 5,132 questions and 43,246 correct candidates. The first selection prioritizes evidence behind decisions and deductions that later reasoning uses, favoring less common patterns among matched alternatives. The recovery-first selection replaces 53.78% of full responses (2,760 of 5,132) while keeping the teacher fixed on every question. The teacher shares among the 5,132 selected responses are identical in both sets. GLM53 contributes 71.84% (3,687 responses), V4Pro 14.40% (739), V4.1 Flash 13.70% (703), and K3 0.06% (3).</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Expanded STEM candidate pool scores">
+    <table>
+      <caption>Table F2. Fixed-teacher substitutions in the expanded pool</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Derivation and evidence first</th><th scope="col">Recovery after detours first</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Substantial deviation without a late return, among 1,007 replacements labeled on both sides</th><td>13.21%</td><td>0.00%</td></tr>
+        <tr><th scope="row">Mean training loss on each run’s own targets, steps 36–56</th><td>0.8597</td><td>0.8381</td></tr>
+        <tr><th scope="row">GPQA accuracy</th><td>88.26%</td><td>86.87%</td></tr>
+        <tr><th scope="row">FS-O accuracy</th><td>67.33%</td><td>60.00%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>In the dry-spaghetti example, both responses derive the break condition from the bending moment and section modulus and obtain a critical length proportional to the square root of the diameter. One explores the question’s possible source along the way. The recovery-first student has lower training loss on 19 of 21 shared updates, measured on its own targets. Common validation loss is unavailable for this pair.</p>
+  <p class="data-files"><a href="assets/data/study-stem-evaluations.csv" download>STEM accuracy, questions, and repeats (CSV)</a></p>
+</details>
+</section>
+<section class="end-section references" aria-labelledby="references">
+<h2 id="references">References</h2>
+<ul>
+<li id="ref-fu">Fu, Z., He, B., Zuo, Y., Huang, H., Zhang, J., Xiao, R., et al. (2026). Rethinking On-Policy Distillation of Large Language Models II: One Training Example.  <a href="https://arxiv.org/abs/2609.04172" target="_blank" rel="noopener">arXiv:2609.04172</a></li>
+<li id="ref-hu">Hu, Z., Xiao, Z., Song, L., Jiang, F., Li, Y., Xiong, Z., et al. (2026). When the Strongest Teacher Is Not the Best Teacher: Student-Centric Answer Selection. EMNLP 2026. <a href="https://aclanthology.org/2026.emnlp-main.1369/" target="_blank" rel="noopener">ACL Anthology</a> · <a href="https://arxiv.org/abs/2605.26872" target="_blank" rel="noopener">arXiv:2605.26872</a></li>
+<li id="ref-just">Just, H. A., Ko, M., &amp; Jia, R. (2026). The Signal is in the Steps: Local Scoring for Reasoning Data Selection. ICML 2026. <a href="https://proceedings.mlr.press/v306/just26a.html" target="_blank" rel="noopener">PMLR 306</a> · <a href="https://arxiv.org/abs/2510.03988" target="_blank" rel="noopener">arXiv:2510.03988</a></li>
+<li id="ref-kong">Kong, L., Liu, X., Chen, G., Ma, M. Q., Song, X., Sun, Y., et al. (2026). From Reasoning Traces to Reusable Modules: Understanding Compositional Generalization in Language Model Reasoning. ICML 2026. <a href="https://proceedings.mlr.press/v306/kong26c.html" target="_blank" rel="noopener">PMLR 306</a> · <a href="https://arxiv.org/abs/2606.18089v1" target="_blank" rel="noopener">arXiv:2606.18089v1</a></li>
+<li id="ref-li">Li, Z., Xi, X., Chen, Z., Wang, W., Jiang, G., Shen, R., et al. (2026). On the Role of Reasoning Patterns in the Generalization Discrepancy of Long Chain-of-Thought Supervised Fine-Tuning. COLM 2026. <a href="https://openreview.net/forum?id=wlxD1XluZO" target="_blank" rel="noopener">OpenReview</a> · <a href="https://arxiv.org/abs/2604.01702" target="_blank" rel="noopener">arXiv:2604.01702</a></li>
+<li id="ref-yang">Yang, Y., Lai, M., Zhao, W., Fan, X., Xi, Z., Wu, M., et al. (2026). Which Reasoning Trajectories Teach Students to Reason Better? A Simple Metric of Informative Alignment. ACL 2026. <a href="https://aclanthology.org/2026.acl-long.1950/" target="_blank" rel="noopener">ACL Anthology</a></li>
+</ul></section>
+<footer class="paper-foot"><div class="foot-tools"><a href="assets/figures/en/figures.pdf?v=8ec5e698" target="_blank" rel="noopener">Download all eleven figures (PDF)</a><a href="#top">Back to top ↑</a></div></footer>
+</main><dialog id="image-viewer" aria-label="Enlarged figure"><div class="viewer-head"><span></span><button autofocus>Close</button></div><img alt=""></dialog></body></html>

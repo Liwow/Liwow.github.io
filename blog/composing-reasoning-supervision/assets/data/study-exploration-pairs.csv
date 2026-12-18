@@ -1,0 +1,6 @@
+math_questions,selection,questions,zero_error_and_exploratory,newly_meeting_threshold_vs_rubric,no_longer_meeting_threshold_vs_rubric
+Common annotations,Random 80-20,382025,67492,,
+Common annotations,Rubric,382025,69986,,
+Common annotations,Reliable exploration,382025,121842,,
+Zero annotated errors under both selections,Rubric,304358,68379,,
+Zero annotated errors under both selections,Reliable exploration,304358,114625,47287,1041
