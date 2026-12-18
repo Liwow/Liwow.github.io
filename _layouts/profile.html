@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title | escape }}</title>
+  <link rel="stylesheet" href="{{ '/assets/css/home.css' | relative_url }}?v=20261217-4">
+</head>
+<body>
+  <nav aria-label="Main navigation">
+    <a href="/">home</a>
+    <a href="/papers/">papers</a>
+  </nav>
+  <main id="about">{{ content }}</main>
+  <script>
+    for (const link of document.querySelectorAll('nav a')) {
+      if (link.pathname === location.pathname) {
+        link.setAttribute('aria-current', 'page');
+      }
+    }
+  </script>
+</body>
+</html>

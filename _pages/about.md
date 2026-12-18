@@ -1,62 +1,39 @@
 ---
 permalink: /
-author_profile: true
-stylesheets:
-  - /assets/css/home.css
+layout: profile
 redirect_from:
   - /about/
   - /about.html
 ---
 
-<h1 class="main-heading">Hi, I'm Jiajun Li.</h1>
-
-I work on machine learning for optimization and AI-assisted optimization modeling. This page highlights my publicly available research and code. You can find more on [GitHub](https://github.com/Liwow).
-
-News
-----
-<div class="news-box">
-  <ul class="news-list">
-    <li><span class="news-date">2026.06</span> Our <a href="https://arxiv.org/abs/2606.15197">StarOR preprint</a> is available on arXiv.</li>
-    <li><span class="news-date">2026.04</span> <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/25dd41a34a3fee27ca94ebd34186d22c-Abstract-Conference.html">Constraint Matters</a> appeared at ICLR 2026.</li>
-  </ul>
-</div>
-
-Publications
-------------
-<div class="publication-card">
-  <div style="padding: 16px;">
-    <strong>StarOR: Synergizing Tree Search and Test-Time Reinforcement Learning for Optimization Modeling</strong><br>
-    <em>Jiajun Li, Yu Ding, Shisi Guan, Ran Hou, Wanyuan Wang</em><br>
-    A search-and-adaptation framework for translating natural-language operations research problems into executable optimization models.<br>
-    <a href="https://arxiv.org/abs/2606.15197">[Paper]</a>
-    <a href="https://github.com/Liwow/StarOR">[Code]</a>
+<h1 class="main-heading"><strong>{{ site.author.name }}</strong></h1>
+<div class="profile-intro">
+  <img src="{{ site.author.avatar }}" alt="{{ site.author.name }}" width="125" height="125">
+  <div>
+    <p>I am a first-year PhD student in the School of Computer Science and Engineering at Southeast University, advised by <a href="https://wanyuanwang.github.io/" target="_blank" rel="noopener">Wanyuan Wang</a>.</p>
+    <p>My research interests are <strong>data-centric training for LLM agents</strong> (including data synthesis) and <strong>LLMs for operations research</strong>.</p>
+    <b>GitHub:</b> <a href="https://github.com/{{ site.author.github }}" target="_blank" rel="noopener">@{{ site.author.github }}</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Google Scholar</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">CV</a>
   </div>
 </div>
 
-<div class="publication-card">
-  <div style="padding: 16px;">
-    <strong>Constraint Matters: Multi-Modal Representation for Reducing Mixed-Integer Linear Programming</strong><br>
-    <em>Jiajun Li et al. · ICLR 2026</em><br>
-    A constraint-based model reduction approach for mixed-integer linear programming.<br>
-    <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/25dd41a34a3fee27ca94ebd34186d22c-Abstract-Conference.html">[Paper]</a>
-    <a href="https://github.com/Liwow/Constraint_Matters">[Code]</a>
-  </div>
+## Research Experience
+
+- 2026.07–Present | **Meituan, LongCat Team**<br>
+  – Research Intern on **Reasoning & Alignment of Foundation Models**
+
+- 2025.11–2026.04 | **Alibaba, AI DATA**<br>
+  – Research Intern on Data & PRM
+
+- 2025.02–2025.08 | **Huawei, 2012**<br>
+  – Research Intern on **LLMs for Operations Research**
+
+## Technical Reports
+
+<div class="entry">
+  <div><a href="https://longcat.ai/blog/longcat-2.5/" target="_blank" rel="noopener">Introducing LongCat-2.5</a><br>Meituan, LongCat Team</div>
+  <img class="entry-art" alt="LongCat-2.5 results on code and general agent benchmarks" src="/images/longcat-2.5-agent-benchmarks.png">
 </div>
 
-Projects
---------
-<div class="project-card">
-  <div style="padding: 16px;">
-    <strong>StarOR</strong><br>
-    Open-source implementation of structured tree search and test-time reinforcement learning for optimization modeling.<br>
-    <a href="https://github.com/Liwow/StarOR">[GitHub]</a>
-  </div>
-</div>
+<h2 id="selected-work">Selected Works <small>(<a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Full list</a>)</small></h2>
 
-<div class="project-card">
-  <div style="padding: 16px;">
-    <strong>Constraint Matters</strong><br>
-    Official implementation of constraint-based model reduction with multi-modal representations for MILP.<br>
-    <a href="https://github.com/Liwow/Constraint_Matters">[GitHub]</a>
-  </div>
-</div>
+{% include selected-papers.html %}

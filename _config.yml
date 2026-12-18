@@ -8,7 +8,7 @@ baseurl                  : ""
 repository               : "Liwow/Liwow.github.io"
 
 author:
-  avatar           : "https://avatars.githubusercontent.com/u/88264290?v=4"
+  avatar           : "/images/snowman-avatar.jpg"
   name             : "Jiajun Li"
   pronouns         :
   bio              : "Machine learning for optimization."
