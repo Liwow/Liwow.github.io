@@ -14,8 +14,8 @@ redirect_from:
     <p>My research interests are <strong>data-centric training for LLM agents</strong> (including data synthesis) and <strong>LLMs for operations research</strong>.</p>
     <b>GitHub:</b> <a href="https://github.com/{{ site.author.github }}" target="_blank" rel="noopener">@{{ site.author.github }}</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Google Scholar</a> · <details class="cv-picker">
       <summary>CV</summary>
-      <a href="/assets/cv/resume-zh.pdf?v=f14cf8c7" hreflang="zh" target="_blank" rel="noopener">中文</a> ·
-      <a href="/assets/cv/resume-en.pdf?v=ebaa9f3b" hreflang="en" target="_blank" rel="noopener">English</a>
+      <a href="/assets/cv/resume-zh.pdf?v=3dbf1dc7" hreflang="zh" target="_blank" rel="noopener">中文</a> ·
+      <a href="/assets/cv/resume-en.pdf?v=25813e4e" hreflang="en" target="_blank" rel="noopener">English</a>
     </details>
   </div>
 </div>
