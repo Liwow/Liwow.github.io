@@ -12,7 +12,11 @@ redirect_from:
   <div>
     <p>I am a first-year PhD student in the School of Computer Science and Engineering at Southeast University, advised by <a href="https://wanyuanwang.github.io/" target="_blank" rel="noopener">Wanyuan Wang</a>.</p>
     <p>My research interests are <strong>data-centric training for LLM agents</strong> (including data synthesis) and <strong>LLMs for operations research</strong>.</p>
-    <b>GitHub:</b> <a href="https://github.com/{{ site.author.github }}" target="_blank" rel="noopener">@{{ site.author.github }}</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Google Scholar</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">CV</a>
+    <b>GitHub:</b> <a href="https://github.com/{{ site.author.github }}" target="_blank" rel="noopener">@{{ site.author.github }}</a> · <a href="https://scholar.google.com.hk/citations?user=olYumuUAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener">Google Scholar</a> · <details class="cv-picker">
+      <summary>CV</summary>
+      <a href="/assets/cv/resume-zh.pdf" hreflang="zh" target="_blank" rel="noopener">中文</a> ·
+      <a href="/assets/cv/resume-en.pdf" hreflang="en" target="_blank" rel="noopener">English</a>
+    </details>
   </div>
 </div>
 

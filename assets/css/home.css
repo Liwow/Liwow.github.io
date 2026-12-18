@@ -83,3 +83,5 @@ a:hover, a:focus-visible { text-decoration: underline; }
 }
 
 .archive-title { font-size: 34px; padding-bottom: 16px; border-bottom: 1px solid #bac3b7; }
+.cv-picker { display: inline-block; vertical-align: top; }
+.cv-picker summary { cursor: pointer; font-weight: bold; }
