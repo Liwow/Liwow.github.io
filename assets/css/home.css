@@ -36,6 +36,8 @@ body {
     font: 14px/1.55 'Computer Modern Concrete', Georgia, serif;
 }
 nav {
+    display: flex;
+    flex-direction: column;
     position: fixed;
     inset: 0 auto 0 0;
     width: 228px;
@@ -72,7 +74,15 @@ a:hover, a:focus-visible { text-decoration: underline; }
 .news-list { margin: 0; padding: 10px 40px; list-style: none; }
 .news-list li { margin: 6px 0; }
 .news-date { margin-right: 1em; }
+.views { margin-top: auto; padding: 16px 12px 0; border-top: 1px solid #cdd5c6; color: #525e51; }
+.views h2 { margin: 0 0 10px; padding: 0; border: 0; font: 600 11px/1.5 system-ui; letter-spacing: .14em; text-transform: uppercase; }
+.views dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 14px; }
+.views dd { margin: 0; text-align: right; color: #245f39; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 850px) {
+    nav { flex-direction: row; }
+    .views { width: 100%; padding: 6px 10px; margin-top: 4px; }
+    .views h2 { margin-bottom: 4px; }
+    .views dl { grid-template-columns: auto auto auto auto auto auto; justify-content: space-between; font-size: 13px; }
     body { padding: 0 20px 24px; }
     nav { position: static; display: flex; flex-wrap: wrap; width: auto; margin: 0 -20px 20px; padding: 8px; }
     nav a { padding: 6px 8px; font-size: 15px; }
@@ -83,5 +93,3 @@ a:hover, a:focus-visible { text-decoration: underline; }
 }
 
 .archive-title { font-size: 34px; padding-bottom: 16px; border-bottom: 1px solid #bac3b7; }
-.cv-picker { display: inline-block; vertical-align: top; }
-.cv-picker summary { cursor: pointer; font-weight: bold; }

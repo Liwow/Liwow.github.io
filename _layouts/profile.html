@@ -4,13 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title | escape }}</title>
-  <link rel="stylesheet" href="{{ '/assets/css/home.css' | relative_url }}?v=20261217-4">
+  <link rel="stylesheet" href="{{ '/assets/css/home.css' | relative_url }}?v=views-1">
 </head>
 <body>
   <nav aria-label="Main navigation">
     <a href="/">home</a>
     <a href="/papers/">papers</a>
     <a href="/blog/">blogs</a>
+    <section class="views" hidden>
+      <h2>Page views</h2>
+      <dl>
+        <dt>Today</dt><dd>—</dd>
+        <dt>This week</dt><dd>—</dd>
+        <dt>Total</dt><dd>—</dd>
+      </dl>
+    </section>
   </nav>
   <main id="about">{{ content }}</main>
   <script>
@@ -19,6 +27,37 @@
         link.setAttribute('aria-current', 'page');
       }
     }
+    async function recordView() {
+      const panel = document.querySelector('.views');
+      const fields = panel.querySelectorAll('dd');
+      const format = new Intl.NumberFormat('en-US');
+      if (location.hostname !== 'liwow.github.io') {
+        const response = await fetch('/api/views', { method: 'POST' });
+        const { today, week, total } = await response.json();
+        [today, week, total].forEach((count, i) => fields[i].textContent = format.format(count));
+        panel.hidden = false;
+        return;
+      }
+
+      // 用北京时间的日期和本周一标识统计周期，跨年时仍按自然周统计。
+      const date = new Date(Date.now() + 8 * 3600000);
+      const today = date.toISOString().slice(0, 10);
+      date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+      const monday = date.toISOString().slice(0, 10);
+      const keys = ['day-' + today, 'week-' + monday, 'total'];
+      await Promise.allSettled(keys.map(async (key, i) => {
+        const response = await fetch('https://abacus.jasoncameron.dev/hit/liwow-github-io-pages/' + key, {
+          cache: 'no-store', referrerPolicy: 'no-referrer', keepalive: true
+        });
+        if (!response.ok) return;
+        const { value } = await response.json();
+        if (Number.isSafeInteger(value)) {
+          fields[i].textContent = format.format(value);
+          panel.hidden = false;
+        }
+      }));
+    }
+    recordView().catch(error => console.warn('访问统计暂不可用', error));
   </script>
 </body>
 </html>
