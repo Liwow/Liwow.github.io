@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 140">
-  <defs>
-    <pattern id="cell" width="13" height="13" patternUnits="userSpaceOnUse">
-      <rect width="13" height="13" fill="none" stroke="#f2f5ef" stroke-width="1.5"/>
-    </pattern>
-  </defs>
-  <g transform="translate(2 5)">
-    <rect width="130" height="130" fill="#dce4e3"/>
-    <path fill="#7290a5" d="M0 13H104V26H91V39H78V52H65V78H52V91H39V104H26V117H0Z"/>
-    <rect width="130" height="13" fill="#237464"/>
-    <rect width="130" height="130" fill="url(#cell)"/>
-    <rect x="1" y="118" width="128" height="11" stroke="#237464" stroke-dasharray="4 2" fill="none"/>
-    <g font-family="Georgia,serif" font-size="13" text-anchor="middle" fill="#17594e">
-      <text x="143" y="11">10</text>
-      <text x="143" y="128">0</text>
-    </g>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 140"><defs><pattern id="cell" width="13" height="13" patternUnits="userSpaceOnUse"><rect width="13" height="13" fill="none" stroke="#f2f5ef" stroke-width="1.5"/></pattern></defs><g transform="translate(2 5)"><rect width="130" height="130" fill="#dce4e3"/><path fill="#7290a5" d="M0 13H104V26H91V39H78V52H65V78H52V91H39V104H26V117H0Z"/><rect width="130" height="13" fill="#237464"/><rect width="130" height="130" fill="url(#cell)"/><rect width="128" height="11" x="1" y="118" fill="none" stroke="#237464" stroke-dasharray="4 2"/><g fill="#17594e" font-family="Georgia,serif" font-size="13" text-anchor="middle"><text x="143" y="11">10</text><text x="143" y="128">0</text></g></g></svg>
